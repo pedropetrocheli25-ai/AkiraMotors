@@ -2273,7 +2273,7 @@ Venta = Costo / (1 - Margen/100)
 <div class="alert-info">
 Máximo 4 imágenes. La primera será la principal.
 Las fotos se guardan como enlace (URL): sube el archivo
-(se envía a Cloudinary, configúralo en Ajustes) o pega
+(se convierte a WebP y se guarda en Supabase) o pega
 el enlace de una imagen ya publicada (https://...).
 </div>
 <input type="file" id="productImageInput"
@@ -3390,6 +3390,41 @@ function refreshThumbFromImages() {
     ? imgThumb(currentProductImages[0]) : '';
 }
 
+// Convierte la foto a WebP (máx. 1000 px) antes de subirla
+function fotoAWebp(file, maxW, quality) {
+  return new Promise(function(resolve, reject) {
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function() {
+      var w = img.naturalWidth, h = img.naturalHeight;
+      if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
+      var c = document.createElement('canvas'); c.width = w; c.height = h;
+      var ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      c.toBlob(function(b) { b ? resolve(b) : reject(new Error('No se pudo convertir')); }, 'image/webp', quality);
+    };
+    img.onerror = function() { URL.revokeObjectURL(url); reject(new Error('No se pudo leer la imagen')); };
+    img.src = url;
+  });
+}
+
+// Sube a Supabase por /api/subir-foto (devuelve null si no está configurado)
+async function uploadToSupabase(file) {
+  var blob = await fotoAWebp(file, 1000, 0.8);
+  var token = await firebase.auth().currentUser.getIdToken();
+  var r = await fetch('/api/subir-foto', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/octet-stream' },
+    body: blob
+  });
+  var j = {};
+  try { j = await r.json(); } catch(e) {}
+  if (r.status === 503 && j.code === 'no_config') return null;
+  if (!r.ok || !j.url) throw new Error(j.error || 'Error al subir');
+  return j.url;
+}
+
 async function uploadToCloudinary(file, cfg) {
   var data = await comprimirImagen(file, 1600, 0.85);
   var fd = new FormData();
@@ -3409,26 +3444,30 @@ async function uploadToCloudinary(file, cfg) {
 window.addProductImages = async function(event) {
   var files = Array.from(event.target.files);
   event.target.value = '';
-  var cfg = await getCloudCfg();
-  if (!cfg) {
-    alert('Para subir archivos configura Cloudinary en Ajustes. ' +
-      'Mientras tanto puedes pegar el enlace de una imagen.');
-    return;
-  }
+  var cfg = null, cfgLoaded = false;
   for (var i = 0; i < files.length; i++) {
     var file = files[i];
     if (currentProductImages.length >= 4) {
       alert('Máximo 4 imágenes');
       break;
     }
-    if (file.size > 8 * 1024 * 1024) {
-      alert(file.name + ' supera 8MB');
+    if (file.size > 15 * 1024 * 1024) {
+      alert(file.name + ' supera 15MB');
       continue;
     }
     try {
-      var url = await uploadToCloudinary(file, cfg);
-      currentProductImages.push(imgBig(url));
-      currentProductImagesBig.push(imgBig(url));
+      var url = await uploadToSupabase(file);
+      if (!url) {
+        if (!cfgLoaded) { cfg = await getCloudCfg(); cfgLoaded = true; }
+        if (!cfg) {
+          alert('Para subir archivos configura Supabase (en Vercel) o Cloudinary (en Ajustes). ' +
+            'Mientras tanto puedes pegar el enlace de una imagen.');
+          return;
+        }
+        url = imgBig(await uploadToCloudinary(file, cfg));
+      }
+      currentProductImages.push(url);
+      currentProductImagesBig.push(url);
       renderProductImages();
     } catch(e) {
       console.error('Error subiendo:', e);
