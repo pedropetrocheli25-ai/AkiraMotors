@@ -41,7 +41,11 @@ module.exports = Object.assign(async (req, res) => {
   if (req.method !== 'POST') { res.status(405).json({ error: 'Metodo no permitido' }); return; }
   const base = String(process.env.SUPABASE_URL || '').replace(/\/+$/, '');
   const key = process.env.SUPABASE_SERVICE_KEY, bucket = process.env.SUPABASE_BUCKET;
-  if (!base || !key || !bucket) { res.status(503).json({ error: 'Supabase no esta configurado en Vercel', code: 'no_config' }); return; }
+  const faltan = [];
+  if (!base) faltan.push('SUPABASE_URL');
+  if (!key) faltan.push('SUPABASE_SERVICE_KEY');
+  if (!bucket) faltan.push('SUPABASE_BUCKET');
+  if (faltan.length) { res.status(503).json({ error: 'Supabase no esta configurado en Vercel', code: 'no_config', faltan }); return; }
   try {
     const m = String(req.headers.authorization || '').match(/^Bearer (.+)$/);
     if (!m || !(await checkAdmin(m[1]))) { res.status(401).json({ error: 'Sin autorizacion' }); return; }

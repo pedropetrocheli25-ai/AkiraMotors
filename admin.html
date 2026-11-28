@@ -3420,7 +3420,7 @@ async function uploadToSupabase(file) {
   });
   var j = {};
   try { j = await r.json(); } catch(e) {}
-  if (r.status === 503 && j.code === 'no_config') return null;
+  if (r.status === 503 && j.code === 'no_config') { window._sbFaltan = (j.faltan || []).join(', '); return null; }
   if (!r.ok || !j.url) throw new Error(j.error || 'Error al subir');
   return j.url;
 }
@@ -3460,7 +3460,8 @@ window.addProductImages = async function(event) {
       if (!url) {
         if (!cfgLoaded) { cfg = await getCloudCfg(); cfgLoaded = true; }
         if (!cfg) {
-          alert('Para subir archivos configura Supabase (en Vercel) o Cloudinary (en Ajustes). ' +
+          alert('Vercel no está recibiendo' + (window._sbFaltan ? ' estas variables: ' + window._sbFaltan : ' las variables de Supabase') +
+            '. Revisa que tengan valor, que el nombre esté exacto y haz Redeploy. ' +
             'Mientras tanto puedes pegar el enlace de una imagen.');
           return;
         }
