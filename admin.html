@@ -2271,7 +2271,7 @@ Venta = Costo / (1 - Margen/100)
 <div class="form-section">
 <h3>Imágenes</h3>
 <div class="alert-info">
-Máximo 4 imágenes. La primera será la principal.
+Máximo 4 imágenes. La primera será la principal; usa las flechas ◀ ▶ para cambiar el orden.
 Las fotos se guardan como enlace (URL): sube el archivo
 (se convierte a WebP y se guarda en Supabase) o pega
 el enlace de una imagen ya publicada (https://...).
@@ -3339,17 +3339,32 @@ function renderProductImages() {
     return;
   }
   var html = '';
+  var n = currentProductImages.length;
+  var arrow = 'border:1px solid #ccc;background:#fff;border-radius:6px;' +
+    'width:34px;height:30px;font-size:16px;cursor:pointer;';
   currentProductImages.forEach(function(img, i) {
-    html += '<div style="position:relative;">';
+    html += '<div style="position:relative;display:flex;' +
+      'flex-direction:column;align-items:center;gap:4px;">';
     html += '<img src="' + escapeHTML(img) + '" ' +
       'style="width:80px;height:80px;object-fit:cover;' +
-      'border-radius:8px;">';
+      'border-radius:8px;' + (i === 0 ? 'outline:3px solid #FF6B1A;' : '') + '">';
+    html += '<span style="font-size:.72rem;font-weight:700;color:' +
+      (i === 0 ? '#FF6B1A' : '#666') + '">' +
+      (i === 0 ? 'Principal' : 'Foto ' + (i + 1)) + '</span>';
     html += '<button type="button" ';
     html += 'onclick="removeProductImage(' + i + ')" ';
     html += 'style="position:absolute;top:2px;right:2px;' +
       'background:#dc3545;color:white;border:none;' +
       'width:22px;height:22px;border-radius:50%;' +
-      'cursor:pointer;">×</button></div>';
+      'cursor:pointer;">×</button>';
+    html += '<div style="display:flex;gap:4px;">';
+    html += '<button type="button" style="' + arrow + '"' +
+      (i === 0 ? ' disabled' : ' onclick="moveProductImage(' + i + ',-1)"') +
+      ' aria-label="Mover antes">◀</button>';
+    html += '<button type="button" style="' + arrow + '"' +
+      (i === n - 1 ? ' disabled' : ' onclick="moveProductImage(' + i + ',1)"') +
+      ' aria-label="Mover después">▶</button>';
+    html += '</div></div>';
   });
   c.innerHTML = html;
 }
@@ -3491,6 +3506,18 @@ window.addProductImageUrl = function() {
   currentProductImages.push(imgBig(u));
   currentProductImagesBig.push(imgBig(u));
   inp.value = '';
+  refreshThumbFromImages();
+  renderProductImages();
+};
+
+window.moveProductImage = function(i, d) {
+  var j = i + d;
+  if (j < 0 || j >= currentProductImages.length) return;
+  [currentProductImages, currentProductImagesBig].forEach(function(arr) {
+    if (arr.length > Math.max(i, j)) {
+      var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+  });
   refreshThumbFromImages();
   renderProductImages();
 };
