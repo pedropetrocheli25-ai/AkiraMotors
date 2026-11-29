@@ -761,10 +761,14 @@ button:focus:not(:focus-visible) { outline: none; }
   left: 8px;
   background: var(--naranja);
   color: var(--texto-sobre-naranja);
-  padding: 0.25rem 0.6rem;
+  padding: 0.3rem 0.65rem;
   border-radius: 20px;
-  font-size: 0.7rem;
+  border: 1.5px solid #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  font-size: 0.74rem;
   font-weight: 800;
+  letter-spacing: 0.2px;
+  line-height: 1;
   z-index: 2;
 }
 .product-stock-urgent {
@@ -809,16 +813,38 @@ button:focus:not(:focus-visible) { outline: none; }
   gap: 0.1rem;
   margin-top: auto;
 }
+.product-price-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 0.45rem;
+  row-gap: 0;
+}
 .product-price-original {
-  font-size: 0.75rem;
-  color: var(--gris-texto);
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #6B7280;
   text-decoration: line-through;
+  text-decoration-color: #9CA3AF;
 }
 .product-price {
-  font-size: 1.15rem;
+  font-size: 1.3rem;
   font-weight: 800;
   color: var(--texto);
-  letter-spacing: -0.3px;
+  letter-spacing: -0.4px;
+  line-height: 1.15;
+}
+.product-save {
+  align-self: flex-start;
+  margin: 0.2rem 0 0.1rem;
+  background: var(--naranja-claro);
+  color: var(--naranja-texto);
+  border: 1px solid #FFD9BD;
+  padding: 0.15rem 0.5rem;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.3;
 }
 .product-price-bs {
   font-size: 0.72rem;
@@ -2991,21 +3017,26 @@ function renderProductCard(p) {
     escapeHTML(img) + '" onerror="imgFallback(this)" alt="' +
     escapeHTML(p.name) + '" loading="lazy" ' +
     'width="300" height="300">' : '';
-  var priceHtml = '';
-  if (fp.hasDiscount) {
-    priceHtml += '<span class="product-price-original">$';
-    priceHtml += Number(p.price).toFixed(2);
-    priceHtml += '</span>';
-  }
+  var priceHtml = '<div class="product-price-row">';
   priceHtml += '<span class="product-price">$' +
     fp.finalPrice.toFixed(2) + '</span>';
+  if (fp.hasDiscount) {
+    priceHtml += '<span class="product-price-original">$' +
+      Number(p.price).toFixed(2) + '</span>';
+  }
+  priceHtml += '</div>';
+  if (fp.hasDiscount) {
+    var saved = Number(p.price) - fp.finalPrice;
+    priceHtml += '<span class="product-save">Ahorras $' +
+      saved.toFixed(2) + '</span>';
+  }
   priceHtml += '<span class="product-price-bs">Bs. ' +
     fp.priceBs.toFixed(2) + '</span>';
   var stockUrgent = '';
   var tags = '';
   if (fp.hasDiscount) {
-    tags = '<div class="product-offer-tag">-' +
-      p.discount + '%</div>';
+    tags = '<div class="product-offer-tag">' +
+      p.discount + '% OFF</div>';
   }
   var html = '';
   html += '<div class="product-card" ';
