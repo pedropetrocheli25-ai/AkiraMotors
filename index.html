@@ -339,6 +339,24 @@ button:focus:not(:focus-visible) { outline: none; }
   background: white;
   color: var(--naranja-texto);
 }
+.drawer-sub-list {
+  display: none;
+  background: white;
+}
+.drawer-sub-list.open { display: block; }
+.drawer-sub {
+  font-weight: 600;
+}
+.drawer-sub-list .drawer-brand {
+  padding-left: 2.8rem;
+  background: var(--gris-claro);
+}
+.drawer-sub-list .drawer-model {
+  padding-left: 3.2rem;
+}
+.drawer-sub-list .drawer-model-list .drawer-model {
+  padding-left: 4rem;
+}
 .drawer-subtitle {
   padding: 0.55rem 1.2rem 0.2rem 2rem;
   font-size: 0.68rem;
@@ -2648,8 +2666,9 @@ window.toggleSidebar = function() {
 
 // ¿Este producto pertenece a categoría / marca / modelo?
 // (misma lógica que usan los filtros de la tienda)
-function productoCoincide(p, catName, brandName, modelName) {
+function productoCoincide(p, catName, brandName, modelName, subName) {
   if (p.category !== catName) return false;
+  if (subName && p.subcategory !== subName) return false;
   if (brandName) {
     var b = brandName.toLowerCase();
     var okB = (p.compatibility || []).some(function(c) {
@@ -2665,6 +2684,42 @@ function productoCoincide(p, catName, brandName, modelName) {
     if (!okM) return false;
   }
   return true;
+}
+
+// Marcas y modelos de vehículos (opcionalmente dentro de una subcategoría)
+function drawerVehiclesHtml(cat, catIdx, subIdx, subName) {
+  var key = catIdx + '-' + (subIdx === null ? 'x' : subIdx);
+  var sArg = subIdx === null ? 'null' : subIdx;
+  var html = '';
+  (cat.vehiculos || []).forEach(function(v, brandIdx) {
+    var hayMarca = products.some(function(p) {
+      return productoCoincide(p, cat.nombre, v.marca, null, subName);
+    });
+    if (!hayMarca) return;
+    html += '<div class="drawer-brand drawer-veh" ';
+    html += 'id="db-' + key + '-' + brandIdx + '" ';
+    html += 'onclick="toggleDrawerBrand(event,\'' + key + '-' +
+      brandIdx + '\')">';
+    html += '<span>' + escapeHTML(v.marca) + '</span>';
+    html += '<span class="drawer-arrow">▼</span></div>';
+    html += '<div class="drawer-model-list" ';
+    html += 'id="dml-' + key + '-' + brandIdx + '">';
+    html += '<div class="drawer-model" onclick="filterByBrand(event,' +
+      catIdx + ',' + brandIdx + ',' + sArg + ')">' +
+      '<strong>Ver todo ' + escapeHTML(v.marca) + '</strong></div>';
+    (v.modelos || []).forEach(function(model, modelIdx) {
+      var hayModelo = products.some(function(p) {
+        return productoCoincide(p, cat.nombre, v.marca, model, subName);
+      });
+      if (!hayModelo) return;
+      html += '<div class="drawer-model" ';
+      html += 'onclick="filterByModel(event,' + catIdx + ',' +
+        brandIdx + ',' + modelIdx + ',' + sArg + ')">';
+      html += escapeHTML(model) + '</div>';
+    });
+    html += '</div>';
+  });
+  return html;
 }
 
 function renderDrawerMenu() {
@@ -2693,56 +2748,46 @@ function renderDrawerMenu() {
     html += '<div class="drawer-brand" ';
     html += 'onclick="filterByCategory(event,' + catIdx + ')">';
     html += '<span><strong>Ver todo</strong></span></div>';
+    var subs = [];
     (cat.subcategorias || []).forEach(function(sub, subIdx) {
-      var haySub = products.some(function(p) {
+      var hay = products.some(function(p) {
         return p.category === cat.nombre && p.subcategory === sub;
       });
-      if (!haySub) return;
-      html += '<div class="drawer-brand" ';
-      html += 'onclick="filterBySub(event,' + catIdx + ',' +
-        subIdx + ')">';
-      html += '<span>' + escapeHTML(sub) + '</span></div>';
+      if (hay) subs.push({ nombre: sub, idx: subIdx });
     });
-    var vehiculos = cat.vehiculos || [];
-    var hayVeh = vehiculos.some(function(v) {
-      return products.some(function(p) {
-        return productoCoincide(p, cat.nombre, v.marca, null);
-      });
-    });
-    if (hayVeh) {
-      html += '<div class="drawer-subtitle">Por vehículo</div>';
-    }
-    vehiculos.forEach(function(v, brandIdx) {
-      var hayMarca = products.some(function(p) {
-        return productoCoincide(p, cat.nombre, v.marca, null);
-      });
-      if (!hayMarca) return;
-      html += '<div class="drawer-brand" ';
-      html += 'id="db-' + catIdx + '-' + brandIdx + '" ';
-      html += 'onclick="toggleDrawerBrand(event,';
-      html += catIdx + ',' + brandIdx + ')">';
-      html += '<span>' + escapeHTML(v.marca) + '</span>';
-      html += '<span class="drawer-arrow">▼</span>';
-      html += '</div>';
-      html += '<div class="drawer-model-list" ';
-      html += 'id="dml-' + catIdx + '-' + brandIdx + '">';
-      (v.modelos || []).forEach(function(model, modelIdx) {
-        var hayModelo = products.some(function(p) {
-          return productoCoincide(p, cat.nombre, v.marca, model);
-        });
-        if (!hayModelo) return;
+    if (subs.length === 0) {
+      html += drawerVehiclesHtml(cat, catIdx, null, null);
+    } else {
+      subs.forEach(function(sb) {
+        html += '<div class="drawer-brand drawer-sub" ';
+        html += 'id="dsb-' + catIdx + '-' + sb.idx + '" ';
+        html += 'onclick="toggleDrawerSub(event,' + catIdx + ',' +
+          sb.idx + ')">';
+        html += '<span>' + escapeHTML(sb.nombre) + '</span>';
+        html += '<span class="drawer-arrow">▼</span></div>';
+        html += '<div class="drawer-sub-list" ';
+        html += 'id="dsl-' + catIdx + '-' + sb.idx + '">';
         html += '<div class="drawer-model" ';
-        html += 'onclick="filterByModel(event,';
-        html += catIdx + ',' + brandIdx + ',';
-        html += modelIdx + ')">';
-        html += escapeHTML(model) + '</div>';
+        html += 'onclick="filterBySub(event,' + catIdx + ',' +
+          sb.idx + ')"><strong>Ver todo ' +
+          escapeHTML(sb.nombre) + '</strong></div>';
+        html += drawerVehiclesHtml(cat, catIdx, sb.idx, sb.nombre);
+        html += '</div>';
       });
-      html += '</div>';
-    });
+    }
     html += '</div></div>';
   });
   container.innerHTML = html;
 }
+
+window.toggleDrawerSub = function(ev, catIdx, subIdx) {
+  if (ev) ev.stopPropagation();
+  var list = document.getElementById('dsl-' + catIdx + '-' + subIdx);
+  var head = document.getElementById('dsb-' + catIdx + '-' + subIdx);
+  if (!list || !head) return;
+  var open = list.classList.toggle('open');
+  head.classList.toggle('active', open);
+};
 
 window.toggleDrawerCategory = function(catIdx) {
   var list = document.getElementById('dbl-' + catIdx);
@@ -2758,23 +2803,13 @@ window.toggleDrawerCategory = function(catIdx) {
   }
 };
 
-window.toggleDrawerBrand = function(ev, catIdx, brandIdx) {
+window.toggleDrawerBrand = function(ev, key) {
   if (ev) ev.stopPropagation();
-  var list = document.getElementById(
-    'dml-' + catIdx + '-' + brandIdx
-  );
-  var brand = document.getElementById(
-    'db-' + catIdx + '-' + brandIdx
-  );
+  var list = document.getElementById('dml-' + key);
+  var brand = document.getElementById('db-' + key);
   if (!list || !brand) return;
-  var isOpen = list.classList.contains('open');
-  if (isOpen) {
-    list.classList.remove('open');
-    brand.classList.remove('active');
-  } else {
-    list.classList.add('open');
-    brand.classList.add('active');
-  }
+  var open = list.classList.toggle('open');
+  brand.classList.toggle('active', open);
 };
 
 window.filterByCategory = function(ev, catIdx) {
@@ -2805,7 +2840,7 @@ window.filterBySub = function(ev, catIdx, subIdx) {
   toggleSidebar();
 };
 
-window.filterByBrand = function(ev, catIdx, brandIdx) {
+window.filterByBrand = function(ev, catIdx, brandIdx, subIdx) {
   if (ev) ev.stopPropagation();
   var cat = catalogo.categorias[catIdx];
   if (!cat) return;
@@ -2814,13 +2849,14 @@ window.filterByBrand = function(ev, catIdx, brandIdx) {
   activeCategory = cat.nombre;
   activeBrand = brand.marca;
   activeModel = null;
-  activeSub = null;
+  activeSub = (subIdx !== null && subIdx !== undefined && cat.subcategorias) ?
+    (cat.subcategorias[subIdx] || null) : null;
   searchQuery = '';
   applyFilters();
   toggleSidebar();
 };
 
-window.filterByModel = function(ev, catIdx, brandIdx, modelIdx) {
+window.filterByModel = function(ev, catIdx, brandIdx, modelIdx, subIdx) {
   if (ev) ev.stopPropagation();
   var cat = catalogo.categorias[catIdx];
   if (!cat) return;
@@ -2830,7 +2866,8 @@ window.filterByModel = function(ev, catIdx, brandIdx, modelIdx) {
   activeCategory = cat.nombre;
   activeBrand = brand.marca;
   activeModel = model;
-  activeSub = null;
+  activeSub = (subIdx !== null && subIdx !== undefined && cat.subcategorias) ?
+    (cat.subcategorias[subIdx] || null) : null;
   searchQuery = '';
   applyFilters();
   toggleSidebar();
@@ -2970,9 +3007,10 @@ function applyFilters(keepPage) {
     if (searchQuery) {
       title = 'Búsqueda: "' + searchQuery + '"';
     } else if (activeModel) {
-      title = activeModel;
+      title = (activeSub ? activeSub + ' › ' : '') + activeBrand + ' ' +
+        activeModel;
     } else if (activeBrand) {
-      title = activeBrand;
+      title = (activeSub ? activeSub + ' › ' : '') + activeBrand;
     } else if (activeSub) {
       title = activeCategory + ' › ' + activeSub;
     } else if (activeCategory) {
