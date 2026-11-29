@@ -339,6 +339,15 @@ button:focus:not(:focus-visible) { outline: none; }
   background: white;
   color: var(--naranja-texto);
 }
+.drawer-subtitle {
+  padding: 0.55rem 1.2rem 0.2rem 2rem;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--gris-texto);
+  border-top: 1px solid var(--gris-borde);
+}
 .drawer-model-list {
   display: none;
   background: white;
@@ -2346,10 +2355,10 @@ footer {
 <div class="recommended-section" id="recommendedSection">
 <div class="recommended-header">
 <h2 class="recommended-title">
-Productos <span>Recomendados</span>
+Nuestros <span>productos</span>
 </h2>
 <p class="recommended-subtitle">
-Los repuestos más solicitados por nuestros clientes.
+Encuentra el repuesto que necesitas para tu vehículo.
 </p>
 </div>
 <div class="featured-grid" id="recommendedContainer">
@@ -2365,6 +2374,7 @@ Los repuestos más solicitados por nuestros clientes.
 <div>Cargando productos...</div>
 </div>
 </div>
+<div class="pagination" id="homePagination"></div>
 </div>
 
 <div class="search-results-container"
@@ -2492,6 +2502,9 @@ let pickupMapsUrl = '';
 let activeCategory = null;
 let activeBrand = null;
 let activeModel = null;
+let activeSub = null;
+let homePage = 1;
+const HOME_PER_PAGE = 9;
 let searchQuery = '';
 let appliedCoupon = null;
 let catalogo = { categorias: [] };
@@ -2664,7 +2677,28 @@ function renderDrawerMenu() {
     html += '</div>';
     html += '<div class="drawer-brand-list" ';
     html += 'id="dbl-' + catIdx + '">';
+    html += '<div class="drawer-brand" ';
+    html += 'onclick="filterByCategory(event,' + catIdx + ')">';
+    html += '<span><strong>Ver todo</strong></span></div>';
+    (cat.subcategorias || []).forEach(function(sub, subIdx) {
+      var haySub = products.some(function(p) {
+        return p.category === cat.nombre && p.subcategory === sub;
+      });
+      if (!haySub) return;
+      html += '<div class="drawer-brand" ';
+      html += 'onclick="filterBySub(event,' + catIdx + ',' +
+        subIdx + ')">';
+      html += '<span>' + escapeHTML(sub) + '</span></div>';
+    });
     var vehiculos = cat.vehiculos || [];
+    var hayVeh = vehiculos.some(function(v) {
+      return products.some(function(p) {
+        return productoCoincide(p, cat.nombre, v.marca, null);
+      });
+    });
+    if (hayVeh) {
+      html += '<div class="drawer-subtitle">Por vehículo</div>';
+    }
     vehiculos.forEach(function(v, brandIdx) {
       var hayMarca = products.some(function(p) {
         return productoCoincide(p, cat.nombre, v.marca, null);
@@ -2737,6 +2771,22 @@ window.filterByCategory = function(ev, catIdx) {
   activeCategory = cat.nombre;
   activeBrand = null;
   activeModel = null;
+  activeSub = null;
+  searchQuery = '';
+  applyFilters();
+  toggleSidebar();
+};
+
+window.filterBySub = function(ev, catIdx, subIdx) {
+  if (ev) ev.stopPropagation();
+  var cat = catalogo.categorias[catIdx];
+  if (!cat || !cat.subcategorias) return;
+  var sub = cat.subcategorias[subIdx];
+  if (!sub) return;
+  activeCategory = cat.nombre;
+  activeSub = sub;
+  activeBrand = null;
+  activeModel = null;
   searchQuery = '';
   applyFilters();
   toggleSidebar();
@@ -2751,6 +2801,7 @@ window.filterByBrand = function(ev, catIdx, brandIdx) {
   activeCategory = cat.nombre;
   activeBrand = brand.marca;
   activeModel = null;
+  activeSub = null;
   searchQuery = '';
   applyFilters();
   toggleSidebar();
@@ -2766,6 +2817,7 @@ window.filterByModel = function(ev, catIdx, brandIdx, modelIdx) {
   activeCategory = cat.nombre;
   activeBrand = brand.marca;
   activeModel = model;
+  activeSub = null;
   searchQuery = '';
   applyFilters();
   toggleSidebar();
@@ -2781,6 +2833,7 @@ window.showAllProducts = function() {
   activeCategory = null;
   activeBrand = null;
   activeModel = null;
+  activeSub = null;
   var si = document.getElementById('searchInput');
   if (si) si.value = '';
   var src = document.getElementById('searchResultsContainer');
@@ -2838,7 +2891,7 @@ if (searchInputEl) {
 // ============================================================
 // FILTROS
 // ============================================================
-function applyFilters() {
+function applyFilters(keepPage) {
   var filtered = products;
   if (searchQuery) {
     filtered = filtered.filter(function(p) {
@@ -2858,6 +2911,11 @@ function applyFilters() {
   if (activeCategory) {
     filtered = filtered.filter(function(p) {
       return p.category === activeCategory;
+    });
+  }
+  if (activeSub) {
+    filtered = filtered.filter(function(p) {
+      return p.subcategory === activeSub;
     });
   }
   if (activeBrand) {
@@ -2889,7 +2947,7 @@ function applyFilters() {
     });
   }
   var hasFilter = searchQuery || activeCategory ||
-    activeBrand || activeModel;
+    activeBrand || activeModel || activeSub;
   var src = document.getElementById('searchResultsContainer');
   var rs = document.getElementById('recommendedSection');
   if (hasFilter) {
@@ -2902,17 +2960,36 @@ function applyFilters() {
       title = activeModel;
     } else if (activeBrand) {
       title = activeBrand;
+    } else if (activeSub) {
+      title = activeCategory + ' › ' + activeSub;
     } else if (activeCategory) {
       title = activeCategory;
     }
     var titleEl = document.getElementById('searchResultsTitle');
     if (titleEl) titleEl.textContent = title;
-    currentPage = 1;
+    if (!keepPage) currentPage = 1;
     renderSearchResults(filtered);
   } else {
     if (src) src.style.display = 'none';
     if (rs) rs.style.display = 'block';
   }
+}
+
+function pagerHtml(cur, total, fn) {
+  var pag = '<button ' + (cur === 1 ? 'disabled' : '') +
+    ' onclick="' + fn + '(' + (cur - 1) + ')" ' +
+    'aria-label="Página anterior">‹</button>';
+  var st = Math.max(1, cur - 2);
+  var en = Math.min(total, st + 4);
+  if (en - st < 4) st = Math.max(1, en - 4);
+  for (var i = st; i <= en; i++) {
+    pag += '<button class="' + (i === cur ? 'active' : '') +
+      '" onclick="' + fn + '(' + i + ')">' + i + '</button>';
+  }
+  pag += '<button ' + (cur === total ? 'disabled' : '') +
+    ' onclick="' + fn + '(' + (cur + 1) + ')" ' +
+    'aria-label="Página siguiente">›</button>';
+  return pag;
 }
 
 function renderSearchResults(filteredProducts) {
@@ -2947,28 +3024,7 @@ function renderSearchResults(filteredProducts) {
   grid.innerHTML = html;
   if (pagination) {
     if (totalPages > 1) {
-      var pag = '';
-      pag += '<button ' +
-        (currentPage === 1 ? 'disabled' : '') +
-        ' onclick="changePage(' +
-        (currentPage - 1) + ')" ' +
-        'aria-label="Página anterior">‹</button>';
-      var startPage = Math.max(1, currentPage - 2);
-      var endPage = Math.min(totalPages, startPage + 4);
-      if (endPage - startPage < 4) {
-        startPage = Math.max(1, endPage - 4);
-      }
-      for (var i = startPage; i <= endPage; i++) {
-        pag += '<button class="' +
-          (i === currentPage ? 'active' : '') +
-          '" onclick="changePage(' + i + ')">' +
-          i + '</button>';
-      }
-      pag += '<button ' +
-        (currentPage === totalPages ? 'disabled' : '') +
-        ' onclick="changePage(' +
-        (currentPage + 1) + ')" ' +
-        'aria-label="Página siguiente">›</button>';
+      var pag = pagerHtml(currentPage, totalPages, 'changePage');
       pagination.innerHTML = pag;
     } else {
       pagination.innerHTML = '';
@@ -2978,7 +3034,7 @@ function renderSearchResults(filteredProducts) {
 
 window.changePage = function(page) {
   currentPage = page;
-  applyFilters();
+  applyFilters(true);
   var container = document.getElementById('searchResultsContainer');
   if (container) {
     container.scrollIntoView({ behavior: 'smooth' });
@@ -3061,61 +3117,70 @@ function renderProductCard(p) {
   return html;
 }
 
+// Los 2 productos que se muestran junto al carrusel: los marcados como
+// recomendados (los más nuevos); si no hay, las ofertas del panel.
+function getBesideCarousel() {
+  var rec = products.filter(function(p) {
+    return p.recommended;
+  }).sort(function(a, b) {
+    return String(b.createdAt || '').localeCompare(
+      String(a.createdAt || ''));
+  });
+  if (rec.length > 0) return rec.slice(0, 2);
+  var items = [];
+  flashSalesIds.forEach(function(id) {
+    var p = products.find(function(x) { return x.id === id; });
+    if (p) items.push(p);
+  });
+  return items;
+}
+
 function renderRecommended() {
   var container = document.getElementById('recommendedContainer');
   if (!container) return;
-  var recommended = products.filter(function(p) {
-    return p.recommended;
+  var skip = {};
+  getBesideCarousel().forEach(function(p) { skip[p.id] = true; });
+  var list = products.filter(function(p) {
+    return !skip[p.id];
+  }).sort(function(a, b) {
+    return String(b.createdAt || '').localeCompare(
+      String(a.createdAt || ''));
   });
-  // Si hay pocos recomendados, se completa con los productos más nuevos
-  if (recommended.length < 8) {
-    products.filter(function(p) {
-      return !p.recommended;
-    }).sort(function(a, b) {
-      return String(b.createdAt || '').localeCompare(
-        String(a.createdAt || ''));
-    }).slice(0, 8 - recommended.length).forEach(function(p) {
-      recommended.push(p);
-    });
-  }
-  if (recommended.length === 0) {
+  var pager = document.getElementById('homePagination');
+  if (list.length === 0) {
     container.innerHTML = '<div class="no-results">' +
       '<strong>Próximamente más productos</strong>' +
       'Escríbenos por WhatsApp para consultar disponibilidad.' +
       '</div>';
+    if (pager) pager.innerHTML = '';
     return;
   }
+  var totalPages = Math.ceil(list.length / HOME_PER_PAGE);
+  if (homePage > totalPages) homePage = totalPages;
+  var start = (homePage - 1) * HOME_PER_PAGE;
   var html = '';
-  recommended.forEach(function(p) {
+  list.slice(start, start + HOME_PER_PAGE).forEach(function(p) {
     html += renderProductCard(p);
   });
   container.innerHTML = html;
-  if (products.length > recommended.length &&
-      !document.getElementById('seeAllBtn')) {
-    var wrap = document.createElement('div');
-    wrap.style.cssText = 'text-align:center;margin:1.2rem 0';
-    wrap.innerHTML = '<button id="seeAllBtn" class="detail-add-btn dark" ' +
-      'style="max-width:320px" onclick="showAllProducts()">' +
-      'Ver todos los productos (' + products.length + ')</button>';
-    container.parentNode.insertBefore(wrap, container.nextSibling);
+  if (pager) {
+    pager.innerHTML = totalPages > 1 ?
+      pagerHtml(homePage, totalPages, 'homeChangePage') : '';
   }
 }
+
+window.homeChangePage = function(page) {
+  homePage = page;
+  renderRecommended();
+  var sec = document.getElementById('recommendedSection');
+  if (sec) sec.scrollIntoView({ behavior: 'smooth' });
+};
 
 function renderOffers() {
   var col = document.getElementById('offersColumn');
   var container = document.getElementById('offersContainer');
   if (!col || !container) return;
-  if (flashSalesIds.length === 0) {
-    col.style.display = 'none';
-    return;
-  }
-  var items = [];
-  flashSalesIds.forEach(function(id) {
-    var p = products.find(function(x) {
-      return x.id === id;
-    });
-    if (p) items.push(p);
-  });
+  var items = getBesideCarousel();
   if (items.length === 0) {
     col.style.display = 'none';
     return;
