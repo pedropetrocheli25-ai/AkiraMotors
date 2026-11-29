@@ -799,6 +799,19 @@ button:focus:not(:focus-visible) { outline: none; }
   gap: 0.35rem;
   flex: 1;
 }
+.product-brand {
+  align-self: flex-start;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--naranja-texto);
+  background: var(--naranja-claro);
+  border: 1px solid #FFD9BD;
+  padding: 0.1rem 0.5rem;
+  border-radius: 6px;
+  line-height: 1.4;
+}
 .product-code {
   font-size: 0.7rem;
   color: var(--gris-texto);
@@ -3101,6 +3114,10 @@ function renderProductCard(p) {
   html += '<div class="product-card-image">' +
     imgHtml + tags + stockUrgent + '</div>';
   html += '<div class="product-card-info">';
+  if (p.brand) {
+    html += '<div class="product-brand">' +
+      escapeHTML(p.brand) + '</div>';
+  }
   if (p.code) {
     html += '<div class="product-code">Código: ' +
       escapeHTML(p.code) + '</div>';
@@ -3209,6 +3226,10 @@ function renderOffers() {
     html += '<div class="offer-card-image">' +
       imgHtml + badge + '</div>';
     html += '<div class="offer-card-info">';
+    if (p.brand) {
+      html += '<div class="product-brand">' +
+        escapeHTML(p.brand) + '</div>';
+    }
     if (p.code) {
       html += '<div class="offer-card-code">Código: ' +
         escapeHTML(p.code) + '</div>';
@@ -3712,6 +3733,11 @@ window.openProductDetail = async function(productId) {
   detailHtml += '<div class="product-detail-image">' +
     imageHtml + '</div>';
   detailHtml += '<div class="product-detail-info">';
+  if (product.brand) {
+    detailHtml += '<div class="product-brand" ' +
+      'style="font-size:.78rem;padding:.2rem .65rem">' +
+      'Marca: ' + escapeHTML(product.brand) + '</div>';
+  }
   if (product.code) {
     detailHtml += '<div class="product-detail-code">Código: ' +
       escapeHTML(product.code) + '</div>';
