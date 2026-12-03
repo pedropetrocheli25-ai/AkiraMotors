@@ -24,3 +24,103 @@
   }
   AKS.init(function () { setTimeout(check, 6000); });
 })();
+
+// ------------------------------------------------------------
+// Compatibilidad vehicular con 3 cuadros: Marca / Modelo / Tipo
+// Ej.: Chevrolet · Optra · Design   |   Mitsubishi · Lancer · CB1
+// Agrega el cuadro "Tipo" al formulario de producto y lo guarda
+// en cada vehículo compatible (campo "type"). Es opcional.
+// ------------------------------------------------------------
+(function () {
+  'use strict';
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function typeInput() { return document.getElementById('compatTypeInput'); }
+
+  // Sugerencias: los tipos que ya usaste en otros productos
+  function refreshTypes() {
+    var dl = document.getElementById('compatTypeList');
+    if (!dl) return;
+    var seen = {};
+    try {
+      (products || []).forEach(function (p) {
+        (p.compatibility || []).forEach(function (c) {
+          if (c.type) seen[c.type] = 1;
+        });
+      });
+    } catch (e) { /* sin productos cargados todavía */ }
+    dl.innerHTML = Object.keys(seen).sort(function (a, b) {
+      return a.localeCompare(b, 'es');
+    }).map(function (t) { return '<option value="' + esc(t) + '">'; }).join('');
+  }
+
+  function injectField() {
+    if (typeInput()) return;
+    var model = document.getElementById('compatModelSelect');
+    if (!model || !model.closest) return;
+    var group = model.closest('.form-group');
+    if (!group || !group.parentNode) return;
+    var g = document.createElement('div');
+    g.className = 'form-group';
+    g.innerHTML = '<label>Tipo</label>' +
+      '<input type="text" id="compatTypeInput" list="compatTypeList" maxlength="40" ' +
+      'placeholder="Ej: Design, CB1, GLS" autocomplete="off">' +
+      '<datalist id="compatTypeList"></datalist>';
+    group.insertAdjacentElement('afterend', g);
+    group.parentNode.className = 'form-row-3';
+    refreshTypes();
+  }
+
+  window.addCompatibility = function () {
+    var marca = document.getElementById('compatBrandSelect').value;
+    var modelo = document.getElementById('compatModelSelect').value;
+    var tipo = (typeInput() ? typeInput().value : '').trim();
+    if (!marca || !modelo) { alert('Selecciona marca y modelo'); return; }
+    var existe = currentCompatibility.some(function (c) {
+      return c.brand === marca && c.model === modelo &&
+        String(c.type || '').toLowerCase() === tipo.toLowerCase();
+    });
+    if (existe) { alert('Ya agregado'); return; }
+    currentCompatibility.push({ brand: marca, model: modelo, type: tipo, notes: '' });
+    if (typeInput()) typeInput().value = '';
+    window.renderCompatibility();
+  };
+
+  window.renderCompatibility = function () {
+    var c = document.getElementById('compatibilityContainer');
+    if (!c) return;
+    refreshTypes();
+    if (currentCompatibility.length === 0) {
+      c.innerHTML = '<div style="color:#999;font-size:0.85rem;">Sin vehículos</div>';
+      return;
+    }
+    var html = '';
+    currentCompatibility.forEach(function (x, i) {
+      html += '<div style="background:white;padding:0.6rem;border-radius:8px;' +
+        'margin-bottom:0.4rem;border:1px solid #eee;display:flex;' +
+        'justify-content:space-between;align-items:center;">' +
+        '<div><strong>' + esc(x.brand) + ' ' + esc(x.model) +
+        (x.type ? ' ' + esc(x.type) : '') + '</strong></div>' +
+        '<button type="button" class="btn btn-small" onclick="removeCompatibility(' + i + ')"' +
+        ' style="background:#999;color:white;">×</button></div>';
+    });
+    c.innerHTML = html;
+  };
+
+  // Al abrir "Agregar producto" el cuadro Tipo empieza vacío
+  var openAdd = window.openAddProductModal;
+  if (typeof openAdd === 'function') {
+    window.openAddProductModal = function () {
+      var r = openAdd.apply(this, arguments);
+      if (typeInput()) typeInput().value = '';
+      refreshTypes();
+      return r;
+    };
+  }
+
+  injectField();
+})();
