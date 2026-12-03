@@ -1,0 +1,2 @@
+Archivo de prueba creado por Claude para verificar el conector MCP de GitHub.
+Se puede borrar sin problema.
