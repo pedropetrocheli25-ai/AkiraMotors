@@ -124,3 +124,18 @@
 
   injectField();
 })();
+
+// ------------------------------------------------------------
+// Descripción: ya no se pide en el formulario de producto (los datos
+// van en atributos, especificaciones y compatibilidad). El cuadro se
+// oculta y deja de ser obligatorio. Los productos que ya tienen
+// descripción la conservan, y la tienda solo la muestra si existe.
+// ------------------------------------------------------------
+(function () {
+  'use strict';
+  var d = document.getElementById('productDescription');
+  if (!d) return;
+  d.required = false;
+  var g = d.closest ? d.closest('.form-group') : null;
+  if (g) g.style.display = 'none';
+})();
