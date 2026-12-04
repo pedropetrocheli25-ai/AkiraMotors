@@ -2953,7 +2953,7 @@ function applyFilters(keepPage) {
         p.searchTerms.toLowerCase().includes(searchQuery);
       var extra = [p.altCodes, p.brand, p.attributes && p.attributes.partNumber]
         .concat((p.compatibility || []).map(function(c) {
-          return (c.brand || '') + ' ' + (c.model || '');
+          return (c.brand || '') + ' ' + (c.model || '') + ' ' + (c.type || '');
         })).join(' ').toLowerCase();
       return byName || byCode || byTerms || extra.includes(searchQuery);
     });
@@ -3680,7 +3680,7 @@ function generateTechSheetHTML(product) {
       if (!(c.brand || c.model)) return;
       var b = c.brand || 'Otros';
       if (!groups[b]) { groups[b] = []; order.push(b); }
-      if (c.model) groups[b].push(c.model);
+      if (c.model) groups[b].push(c.model + (c.type ? ' ' + c.type : ''));
     });
     html += '<div class="compat-list">';
     order.forEach(function(b) {
