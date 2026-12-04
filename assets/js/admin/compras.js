@@ -8,9 +8,21 @@
 
   var MAX_ITEMS = 80; // 4 escrituras por ítem, límite de 500 por transacción
   var items = [];
-  var rate = 0;
+  var rate = 0;      // tasa BCV
+  var usdtRate = 0;  // tasa USDT (Bs por USDT)
   var saving = false;
   var root = null;
+
+  // Métodos de pago según la moneda de la factura
+  var METHOD_OPTS = {
+    usdt: [['usdt', 'USDT']],
+    usd: [['efectivo_usd', 'Efectivo $'], ['zelle', 'Zelle $'],
+      ['efectivo_bs', 'Efectivo Bs (a tasa BCV)'], ['pago_movil', 'Pago móvil Bs (a tasa BCV)'],
+      ['punto', 'Punto de venta Bs (a tasa BCV)'], ['transferencia', 'Transferencia Bs (a tasa BCV)']],
+    bs: [['efectivo_bs', 'Efectivo Bs'], ['pago_movil', 'Pago móvil Bs'],
+      ['punto', 'Punto de venta Bs'], ['transferencia', 'Transferencia Bs']]
+  };
+  var CUR_NAME = { usdt: 'USDT', usd: 'Dólares ($)', bs: 'Bolívares (Bs)' };
 
   // ----------------------------------------------------------
   // HTML base de la sección
@@ -21,8 +33,11 @@
       '<div class="alert-info">Registra aquí la factura que te entrega ' +
       'el proveedor. Al guardar, el sistema <strong>suma el stock</strong>, ' +
       '<strong>actualiza el costo</strong> de cada producto, te sugiere ' +
-      'el precio de venta según tu margen y guarda el cambio en el ' +
-      'historial. Los precios se cargan en <strong>dólares ($)</strong>.' +
+      'el precio de venta según tu ganancia y guarda el cambio en el ' +
+      'historial. Elige si la factura es en <strong>USDT, dólares o bolívares</strong> ' +
+      'y, si te dieron descuento, escríbelo. Si compras en USDT, el precio se calcula ' +
+      'sobre el <strong>costo real</strong> (costo × USDT ÷ BCV), igual que en ' +
+      '"Precios y reposición".' +
       '</div>' +
 
       '<div class="admin-card"><h3>Nueva factura de compra</h3>' +
@@ -37,14 +52,28 @@
       '<div class="form-group"><label>Fecha de la factura *</label>' +
       '<input type="date" id="aksC-date"></div>' +
       '</div>' +
+
+      '<div class="form-row-3">' +
+      '<div class="form-group"><label>Moneda de la factura *</label>' +
+      '<select id="aksC-cur"><option value="usdt">USDT</option>' +
+      '<option value="usd">Dólares ($)</option>' +
+      '<option value="bs">Bolívares (Bs)</option></select></div>' +
+      '<div class="form-group" id="aksC-brateBox" style="display:none">' +
+      '<label>Tasa usada (Bs por $)</label>' +
+      '<input type="number" id="aksC-brate" min="0" step="0.01"></div>' +
+      '<div class="form-group"><label>Descuento del proveedor</label>' +
+      '<div class="aks-inline"><select id="aksC-dtype"><option value="pct">%</option>' +
+      '<option value="amt">Monto</option></select>' +
+      '<input type="number" id="aksC-dval" min="0" step="any" placeholder="0" style="width:110px"></div></div>' +
+      '</div>' +
+      '<div id="aksC-hint" class="aks-muted" style="margin:.2rem 0 .8rem"></div>' +
+
       '<div class="form-row-3">' +
       '<div class="form-group"><label>Condición de pago *</label>' +
       '<select id="aksC-cond"><option value="paid">Pagada (contado)</option>' +
       '<option value="credit">A crédito (queda por pagar)</option></select></div>' +
       '<div class="form-group" id="aksC-methodBox"><label>Método de pago</label>' +
-      '<select id="aksC-method"><option value="efectivo_usd">Efectivo $</option><option value="zelle">Zelle $</option>' +
-      '<option value="efectivo_bs">Efectivo Bs</option><option value="pago_movil">Pago móvil Bs</option>' +
-      '<option value="punto">Punto de venta Bs</option><option value="transferencia">Transferencia Bs</option></select></div>' +
+      '<select id="aksC-method"></select></div>' +
       '<div class="form-group" id="aksC-dueBox" style="display:none"><label>Vence el</label>' +
       '<input type="date" id="aksC-due"></div>' +
       '</div>' +
@@ -57,18 +86,21 @@
 
       '<div class="aks-wrap"><table class="aks-table">' +
       '<thead><tr><th>Producto</th><th>Cant.</th>' +
-      '<th>Costo unit. ($)</th><th>Costo anterior</th>' +
-      '<th>Ganancia (%)</th><th>Precio venta ($)</th>' +
+      '<th id="aksC-thcost">Costo unit.</th><th>Costo anterior ($)</th>' +
+      '<th>Costo real ($)</th>' +
+      '<th>Ganancia real (%)</th><th>Precio venta ($)</th>' +
       '<th>Total línea</th><th></th></tr></thead>' +
       '<tbody id="aksC-body"></tbody></table></div>' +
       '<div id="aksC-empty" class="aks-muted" ' +
       'style="padding:.8rem 0;">Aún no agregaste productos.</div>' +
 
-      '<div class="aks-total"><div class="aks-row"><span>Total factura</span>' +
+      '<div class="aks-total">' +
+      '<div class="aks-row"><span class="aks-muted">Subtotal</span><span id="aksC-sub">-</span></div>' +
+      '<div class="aks-row"><span class="aks-muted">Descuento</span><span id="aksC-dsc">-</span></div>' +
+      '<div class="aks-row"><span>Total factura</span>' +
       '<span class="big" id="aksC-total">$0.00</span></div>' +
-      '<div class="aks-row"><span class="aks-muted">Equivalente en Bs ' +
-      '(tasa <span id="aksC-rate">-</span>)</span>' +
-      '<span class="sub" id="aksC-totalBs">Bs. 0,00</span></div></div>' +
+      '<div class="aks-row"><span class="aks-muted">Equivalencia</span>' +
+      '<span class="sub" id="aksC-totalBs">-</span></div></div>' +
 
       '<div class="form-group"><label>Notas (opcional)</label>' +
       '<input type="text" id="aksC-notes" maxlength="200"></div>' +
@@ -93,6 +125,48 @@
   function $(id) { return document.getElementById(id); }
 
   // ----------------------------------------------------------
+  // Moneda, descuento y costo real
+  // ----------------------------------------------------------
+  function cur() { var e = $('aksC-cur'); return e ? e.value : 'usdt'; }
+  function fmtCur(c, v) {
+    v = Number(v) || 0;
+    if (c === 'usdt') return v.toFixed(2) + ' USDT';
+    if (c === 'bs') return AKS.bs(v);
+    return AKS.usd(v);
+  }
+  function fmtC(v) { return fmtCur(cur(), v); }
+  // Tasa Bs por $ de esta factura (solo cuando la factura es en Bs)
+  function brate() {
+    var e = $('aksC-brate'), v = e ? AKS.num(e.value) : 0;
+    return v > 0 ? v : rate;
+  }
+  // Costo real: solo en USDT (costo × USDT ÷ BCV), igual que "Precios y reposición"
+  function factorOf(c) {
+    return c === 'usdt' && usdtRate > rate && rate > 0 ? usdtRate / rate : 1;
+  }
+  function factor() { return factorOf(cur()); }
+
+  function lineTotal(it) { return AKS.r2(it.qty * it.unitCost); } // en la moneda de la factura
+  function subtotal() {
+    var s = 0;
+    items.forEach(function (it) { s += lineTotal(it); });
+    return AKS.r2(s);
+  }
+  function discountAmt() {
+    var sub = subtotal(), v = AKS.num($('aksC-dval') ? $('aksC-dval').value : 0);
+    if (!(v > 0) || !(sub > 0)) return 0;
+    var t = $('aksC-dtype').value;
+    return AKS.r2(t === 'pct' ? sub * Math.min(v, 100) / 100 : Math.min(v, sub));
+  }
+  function totalCur() { return AKS.r2(subtotal() - discountAmt()); }
+  function kDisc() { var s = subtotal(); return s > 0 ? totalCur() / s : 1; }
+  function toUsd(v) { return cur() === 'bs' ? v / brate() : v; }
+  // Costo unitario guardado en el producto ($, ya con descuento)
+  function netCostUsd(it) { return AKS.r2(toUsd(it.unitCost) * kDisc()); }
+  // Costo real de reposición
+  function realCost(it) { return netCostUsd(it) * factor(); }
+
+  // ----------------------------------------------------------
   // Cálculos de una línea
   // ----------------------------------------------------------
   function marginOf(price, cost) {
@@ -100,15 +174,11 @@
     return (price - cost) / price * 100;
   }
 
-  // Precio = costo / (1 - ganancia%/100). La ganancia la escribe el dueño.
+  // Precio = costo real / (1 - ganancia%/100). La ganancia la escribe el dueño.
   function priceFrom(it) {
     var m = it.margin;
     if (!(m >= 0 && m < 100)) return 0;
-    return AKS.r2(it.unitCost / (1 - m / 100));
-  }
-
-  function lineTotal(it) {
-    return AKS.r2(it.qty * it.unitCost);
+    return AKS.r2(realCost(it) / (1 - m / 100));
   }
 
   // ----------------------------------------------------------
@@ -128,6 +198,7 @@
         '<td><input type="number" min="0" step="0.01" ' +
         'data-f="cost" value="' + (it.unitCost || '') + '"></td>' +
         '<td>' + AKS.usd(it.prevCost) + '</td>' +
+        '<td id="aksC-real-' + i + '"></td>' +
         '<td><input type="number" min="0" max="99.99" step="any" ' +
         'data-f="margin" value="' + it.margin + '"></td>' +
         '<td><strong id="aksC-price-' + i + '">' + AKS.usd(it.newPrice) +
@@ -151,20 +222,64 @@
     if (pr) pr.textContent = AKS.usd(it.newPrice);
     var cell = $('aksC-margin-' + i);
     if (cell) {
-      cell.innerHTML = it.newPrice < it.unitCost
+      cell.innerHTML = it.newPrice < realCost(it)
         ? '<br><span class="aks-bad">bajo el costo</span>' : '';
     }
+    var rc = $('aksC-real-' + i);
+    if (rc) {
+      var net = netCostUsd(it), real = realCost(it);
+      rc.innerHTML = AKS.usd(real) +
+        (Math.abs(net - it.unitCost) > 0.004 || cur() === 'bs'
+          ? '<br><span class="aks-muted">neto ' + AKS.usd(net) + '</span>' : '');
+    }
     var l = $('aksC-line-' + i);
-    if (l) l.textContent = AKS.usd(lineTotal(it));
+    if (l) l.textContent = fmtC(lineTotal(it));
   }
 
   function refreshTotals() {
-    var total = 0;
-    items.forEach(function (it) { total += lineTotal(it); });
-    total = AKS.r2(total);
-    $('aksC-total').textContent = AKS.usd(total);
-    $('aksC-totalBs').textContent = rate ? AKS.bs(total * rate) : '-';
-    $('aksC-rate').textContent = rate ? rate.toFixed(2) : '-';
+    var sub = subtotal(), d = discountAmt(), tot = AKS.r2(sub - d), c = cur();
+    $('aksC-sub').textContent = fmtC(sub);
+    $('aksC-dsc').textContent = d > 0 ? '-' + fmtC(d) : '-';
+    $('aksC-total').textContent = fmtC(tot);
+    var eq;
+    if (c === 'bs') eq = 'Equivale a ' + AKS.usd(tot / brate()) + ' (tasa ' + brate().toFixed(2) + ')';
+    else if (c === 'usdt') eq = usdtRate > 0
+      ? AKS.bs(tot * usdtRate) + ' (USDT a ' + usdtRate.toFixed(2) + ')'
+      : 'Configura la Tasa USDT';
+    else eq = rate ? AKS.bs(tot * rate) + ' (BCV ' + rate.toFixed(2) + ')' : '-';
+    $('aksC-totalBs').textContent = eq;
+  }
+
+  function recomputeAll() {
+    items.forEach(function (it) { it.newPrice = priceFrom(it); });
+    items.forEach(function (it, i) { refreshRow(i); });
+    refreshTotals();
+  }
+
+  // Cambia etiquetas, métodos de pago y ayudas según la moneda elegida
+  function updateCurrencyUi() {
+    var c = cur();
+    var th = $('aksC-thcost');
+    if (th) th.textContent = c === 'usdt' ? 'Costo unit. (USDT)' : (c === 'bs' ? 'Costo unit. (Bs)' : 'Costo unit. ($)');
+    $('aksC-brateBox').style.display = c === 'bs' ? '' : 'none';
+    if (c === 'bs' && !$('aksC-brate').value && rate) $('aksC-brate').value = rate.toFixed(2);
+    var sel = $('aksC-method'), keep = sel.value;
+    sel.innerHTML = METHOD_OPTS[c].map(function (o) {
+      return '<option value="' + o[0] + '">' + o[1] + '</option>';
+    }).join('');
+    if (METHOD_OPTS[c].some(function (o) { return o[0] === keep; })) sel.value = keep;
+    var hint = '';
+    if (c === 'usdt') {
+      hint = usdtRate > 0 && rate > 0
+        ? 'Tasa USDT ' + usdtRate.toFixed(2) + ' · BCV ' + rate.toFixed(2) +
+          (usdtRate > rate ? ' → costo real = costo × ' + factor().toFixed(4) : ' (la USDT no es mayor que la BCV: costo real = costo)')
+        : '<span class="aks-bad">Falta la Tasa USDT (menú Tasa USDT). Sin ella el costo real sale igual al costo.</span>';
+    } else if (c === 'bs') {
+      hint = 'Escribe los costos en Bs; se convierten a $ con la tasa indicada.';
+    } else {
+      hint = 'Dólares: el costo real es igual al costo.';
+    }
+    $('aksC-hint').innerHTML = hint;
   }
 
   // ----------------------------------------------------------
@@ -187,22 +302,25 @@
         'Divide la factura en dos.');
       return;
     }
-    var prevCost = 0, prevMargin = null;
+    var prevCost = 0, prevMargin = null, prevCur = 'usdt';
     try {
       var c = await AKS.db().collection('productCosts').doc(p.id).get();
       if (c.exists) {
         prevCost = Number(c.data().costPrice) || 0;
         prevMargin = Number(c.data().margin);
         if (!isFinite(prevMargin)) prevMargin = null;
+        if (c.data().costCurrency) prevCur = c.data().costCurrency;
       }
     } catch (e) { console.error('productCosts:', e); }
     if (prevMargin === null) {
+      var prevReal = prevCost * factorOf(prevCur);
       prevMargin = (prevCost > 0 && p.price > 0)
-        ? marginOf(p.price, prevCost) : 30;
+        ? marginOf(p.price, prevReal) : 30;
     }
     var it = {
       productId: p.id, code: p.code, name: p.name, stock: p.stock,
-      qty: 1, unitCost: prevCost, prevCost: prevCost,
+      qty: 1, unitCost: cur() === 'bs' ? AKS.r2(prevCost * brate()) : prevCost,
+      prevCost: prevCost,
       prevPrice: p.price, prevMargin: prevMargin,
       margin: AKS.r2(prevMargin >= 0 && prevMargin < 100 ? prevMargin : 30),
       newPrice: p.price
@@ -265,6 +383,18 @@
     if (cond === 'credit' && !/^\d{4}-\d{2}-\d{2}$/.test(due)) {
       alert('Elige la fecha de vencimiento de la deuda'); return;
     }
+    var cc = cur();
+    if (cc === 'bs' && !(brate() > 0)) {
+      alert('Escribe la tasa usada (Bs por $)'); return;
+    }
+    var dtype = $('aksC-dtype').value, dval = AKS.num($('aksC-dval').value);
+    if (dval < 0) { alert('El descuento no puede ser negativo'); return; }
+    if (dval > 0 && dtype === 'pct' && dval >= 100) {
+      alert('El descuento debe ser menor a 100%'); return;
+    }
+    if (dval > 0 && dtype === 'amt' && dval >= subtotal()) {
+      alert('El descuento no puede ser igual o mayor al total de la factura'); return;
+    }
 
     var below = [];
     for (var i = 0; i < items.length; i++) {
@@ -272,13 +402,13 @@
       if (!(Number.isInteger(it.qty) && it.qty >= 1)) {
         alert('Cantidad inválida en "' + it.name + '"'); return;
       }
-      if (!(it.unitCost > 0)) {
+      if (!(it.unitCost > 0) || !(netCostUsd(it) > 0)) {
         alert('Costo inválido en "' + it.name + '"'); return;
       }
       if (!(it.margin >= 0 && it.margin < 100) || !(it.newPrice > 0)) {
         alert('Ganancia (%) inválida en "' + it.name + '"'); return;
       }
-      if (it.newPrice < it.unitCost) below.push(it.name);
+      if (it.newPrice < realCost(it)) below.push(it.name);
     }
     if (below.length &&
         !confirm('Estos productos quedan con precio de venta por ' +
@@ -308,14 +438,19 @@
 
       var purchaseRef = db.collection('purchases').doc();
       var nowIso = new Date().toISOString();
-      var total = 0;
-      items.forEach(function (x) { total += lineTotal(x); });
-      total = AKS.r2(total);
       var user = AKS.userLabel();
-      var payAmount = total;
-      if (cond === 'paid' && /^(efectivo_bs|pago_movil|punto|transferencia)$/.test(method)) {
-        payAmount = AKS.r2(total * await AKS.getRate());
+      var subC = subtotal(), discC = discountAmt(), totalC = totalCur();
+      var totalUsd = cc === 'bs' ? AKS.r2(totalC / brate()) : totalC; // $ (cara) de la factura
+      var rateUsed = cc === 'bs' ? brate() : 0;
+      var fct = factor();
+      // Monto que sale de la caja, en la moneda del método de pago
+      var payAmount = totalC;
+      if (cond === 'paid' && cc === 'usd' && /^(efectivo_bs|pago_movil|punto|transferencia)$/.test(method)) {
+        payAmount = AKS.r2(totalC * await AKS.getRate());
       }
+      var calc = items.map(function (x) {
+        return { net: netCostUsd(x), real: realCost(x) };
+      });
 
       await db.runTransaction(async function (tx) {
         // ---- LECTURAS ----
@@ -346,6 +481,7 @@
             ? (Number(costSnaps[k].data().costPrice) || 0) : 0;
           var priceBefore = Number(pd.price) || 0;
           var margin = AKS.r2(Math.max(0, Math.min(99.99, x.margin)));
+          var costNet = calc[k].net;
 
           tx.update(db.collection('products').doc(x.productId), {
             stock: stockAfter,
@@ -353,16 +489,18 @@
             updatedAt: nowIso
           });
           tx.set(db.collection('productCosts').doc(x.productId), {
-            costPrice: x.unitCost,
+            costPrice: costNet,
             margin: margin,
+            costCurrency: cc,
             updatedAt: nowIso
           }, { merge: true });
           tx.set(db.collection('costHistory').doc(), {
             productId: x.productId, code: x.code, name: x.name,
             type: 'compra', refId: purchaseRef.id,
             supplier: supplier, invoiceNumber: invoice,
-            costBefore: costBefore, costAfter: x.unitCost,
+            costBefore: costBefore, costAfter: costNet,
             priceBefore: priceBefore, priceAfter: x.newPrice,
+            currency: cc,
             qty: x.qty, dateKey: date, user: user, createdAt: nowIso
           });
           AKS.movement(tx, {
@@ -373,17 +511,22 @@
           });
           lines.push({
             productId: x.productId, code: x.code, name: x.name,
-            qty: x.qty, unitCost: x.unitCost,
+            qty: x.qty, unitCost: costNet,
+            unitCostInvoice: x.unitCost, currency: cc,
             costBefore: costBefore,
             priceBefore: priceBefore, priceAfter: x.newPrice,
-            lineTotal: lineTotal(x)
+            lineTotal: AKS.r2(x.qty * costNet)
           });
         }
         tx.set(purchaseRef, {
           supplier: supplier, supplierKey: supplierKey,
           invoiceNumber: invoice, invoiceDate: date,
           items: lines, itemCount: lines.length,
-          totalUsd: total, notes: notes, status: 'active',
+          currency: cc, subtotalCur: subC,
+          discountType: discC > 0 ? dtype : '', discountValue: discC > 0 ? dval : 0,
+          discountAmount: discC, totalCur: totalC,
+          rateBs: rateUsed, usdtRate: cc === 'usdt' ? usdtRate : 0, realFactor: fct,
+          totalUsd: totalUsd, notes: notes, status: 'active',
           paymentStatus: cond === 'paid' ? 'paid' : 'pending',
           paymentMethod: cond === 'paid' ? method : '',
           paidAmount: cond === 'paid' ? payAmount : 0,
@@ -395,7 +538,7 @@
           tx.set(db.collection('expenses').doc(), {
             dateKey: date, category: 'Proveedor (deuda)',
             description: 'Factura ' + invoice + ' - ' + supplier,
-            amountUsd: total, status: 'pending', dueDate: due, paidAt: '',
+            amountUsd: totalUsd, status: 'pending', dueDate: due, paidAt: '',
             purchaseId: purchaseRef.id, user: user, createdAt: nowIso });
         }
       });
@@ -405,6 +548,7 @@
       $('aksC-supplier').value = '';
       $('aksC-invoice').value = '';
       $('aksC-notes').value = '';
+      $('aksC-dval').value = '';
       renderItems();
       AKS.refreshAdminProducts();
       await loadList();
@@ -442,7 +586,9 @@
           '<td>' + AKS.esc(p.supplier) + '</td>' +
           '<td>' + AKS.esc(p.invoiceNumber) + '</td>' +
           '<td>' + (p.itemCount || 0) + '</td>' +
-          '<td>' + AKS.usd(p.totalUsd) + '</td>' +
+          '<td>' + (p.currency
+            ? fmtCur(p.currency, p.totalCur !== undefined ? p.totalCur : p.totalUsd)
+            : AKS.usd(p.totalUsd)) + '</td>' +
           '<td>' + (p.status === 'voided'
             ? '<span class="aks-bad">Anulada</span> ' : '') +
           '<button class="btn btn-secondary btn-small" ' +
@@ -533,6 +679,16 @@
     var h = '<div class="aks-detail">';
     h += '<div class="aks-muted">Registrada por ' + AKS.esc(p.user) +
       ' el ' + AKS.esc(AKS.fmtDateTime(p.createdAt)) + '</div>';
+    if (p.currency) {
+      h += '<div>Moneda: <strong>' + AKS.esc(CUR_NAME[p.currency] || p.currency) + '</strong>' +
+        (p.currency === 'bs' && p.rateBs ? ' · Tasa: ' + Number(p.rateBs).toFixed(2) : '') +
+        (p.currency === 'usdt' && p.usdtRate ? ' · USDT a ' + Number(p.usdtRate).toFixed(2) : '') +
+        (p.discountAmount > 0
+          ? ' · Descuento: <strong>' + fmtCur(p.currency, p.discountAmount) + '</strong>' +
+            (p.discountType === 'pct' ? ' (' + p.discountValue + '%)' : '')
+          : '') +
+        (p.paymentMethod ? ' · Pagada con: ' + AKS.esc(p.paymentMethod) : '') + '</div>';
+    }
     if (p.notes) h += '<div>Notas: ' + AKS.esc(p.notes) + '</div>';
     h += '<table class="aks-table"><thead><tr><th>Producto</th>' +
       '<th>Cant.</th><th>Costo</th><th>Costo antes</th>' +
@@ -621,7 +777,9 @@
           '<span class="' + (varPct > 0 ? 'aks-bad' : 'aks-ok') + '">' +
           (varPct > 0 ? '+' : '') + varPct.toFixed(1) + '%</span>';
         var origen = r.type === 'compra' ? 'Factura de compra'
-          : (r.type === 'alta' ? 'Alta del producto' : 'Edición manual');
+          : (r.type === 'alta' ? 'Alta del producto'
+            : (r.type === 'precio_lote' ? 'Cambio de precio (lote)'
+              : (r.type === 'precio_sugerido' ? 'Precio sugerido aplicado' : 'Edición manual')));
         h += '<tr><td>' + AKS.esc(AKS.fmtDateTime(r.createdAt)) + '</td>' +
           '<td>' + origen + '</td>' +
           '<td>' + AKS.usd(r.costBefore) + ' → ' + AKS.usd(r.costAfter) +
@@ -662,6 +820,10 @@
         });
         return;
       }
+      if (t.id === 'aksC-dval' || t.id === 'aksC-brate') {
+        recomputeAll();
+        return;
+      }
       var f = t.getAttribute('data-f');
       if (!f) return;
       var tr = t.closest('tr');
@@ -670,9 +832,12 @@
       if (!it) return;
       if (f === 'qty') {
         it.qty = AKS.q(parseFloat(String(t.value).replace(',', '.')));
+        recomputeAll();
+        return;
       } else if (f === 'cost') {
         it.unitCost = AKS.r2(AKS.num(t.value));
-        it.newPrice = priceFrom(it);
+        recomputeAll();
+        return;
       } else if (f === 'margin') {
         it.margin = AKS.num(t.value);
         it.newPrice = priceFrom(it);
@@ -689,6 +854,7 @@
         var i = parseInt(tr.getAttribute('data-i'), 10);
         items.splice(i, 1);
         renderItems();
+        recomputeAll();
       } else if (act === 'void') {
         voidPurchase(t.getAttribute('data-id'));
       } else if (act === 'detail') {
@@ -718,8 +884,14 @@
       console.error(e);
       alert(e.message);
     }
+    try {
+      var u = await AKS.db().collection('settings').doc('usdtRate').get();
+      usdtRate = u.exists ? (Number(u.data().value) || 0) : 0;
+    } catch (e) { usdtRate = 0; }
     if (!$('aksC-date').value) $('aksC-date').value = AKS.dateKey();
+    updateCurrencyUi();
     renderItems();
+    recomputeAll();
     loadList();
   }
 
@@ -727,13 +899,24 @@
     root = AKS.addSection('compras', html());
     if (!root) return;
     bind();
+    updateCurrencyUi();
     root.addEventListener('change', function (ev) {
-      if (ev.target.id !== 'aksC-cond') return;
-      var credit = ev.target.value === 'credit';
-      $('aksC-methodBox').style.display = credit ? 'none' : '';
-      $('aksC-dueBox').style.display = credit ? '' : 'none';
-      if (credit && !$('aksC-due').value) {
-        $('aksC-due').value = new Date(Date.now() + 15 * 86400000).toISOString().slice(0, 10);
+      var id = ev.target.id;
+      if (id === 'aksC-cond') {
+        var credit = ev.target.value === 'credit';
+        $('aksC-methodBox').style.display = credit ? 'none' : '';
+        $('aksC-dueBox').style.display = credit ? '' : 'none';
+        if (credit && !$('aksC-due').value) {
+          $('aksC-due').value = new Date(Date.now() + 15 * 86400000).toISOString().slice(0, 10);
+        }
+      } else if (id === 'aksC-cur') {
+        updateCurrencyUi();
+        recomputeAll();
+        if (items.length) {
+          alert('Cambiaste la moneda de la factura. Los costos que ya escribiste no se convierten: revísalos.');
+        }
+      } else if (id === 'aksC-dtype' || id === 'aksC-brate' || id === 'aksC-dval') {
+        recomputeAll();
       }
     });
     AKS.addMenuItem('Compras / Facturas', 'compras', open, 'inventario');
