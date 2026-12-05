@@ -392,3 +392,17 @@
   });
   injectSubFilter();
 })();
+
+// ------------------------------------------------------------
+// Carga las mejoras del panel: primero los avisos sin bloqueo y atajos,
+// después el escáner de códigos de barras con la cámara.
+// ------------------------------------------------------------
+(function () {
+  ['mejoras.js', 'escaner.js'].forEach(function (f) {
+    var s = document.createElement('script');
+    s.src = 'assets/js/admin/' + f + '?v=1';
+    s.async = false;
+    s.onerror = function () { console.warn('No se pudo cargar ' + f); };
+    document.body.appendChild(s);
+  });
+})();
