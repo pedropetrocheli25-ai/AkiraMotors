@@ -218,6 +218,15 @@
     if (ic) new MutationObserver(hints).observe(ic, { childList: true, subtree: true });
   }
 
+  // ---------- Módulos del inventario: producto rápido, edición rápida y fotos de facturas ----------
+  ['inventario-rapido.js', 'facturas-fotos.js'].forEach(function (f) {
+    var sc = document.createElement('script');
+    sc.src = 'assets/js/admin/' + f + '?v=1';
+    sc.async = false;
+    sc.onerror = function () { console.warn('No se pudo cargar ' + f); };
+    document.body.appendChild(sc);
+  });
+
   function init() {
     setupProductForm();
     setTimeout(renderAttention, 3000);
