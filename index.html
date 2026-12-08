@@ -1697,6 +1697,50 @@ footer {
     gap: 1.2rem;
   }
 }
+.my-veh{background:#1b1b1b;color:#fff;padding:.55rem .8rem;font-size:.85rem;display:none;align-items:center;gap:.6rem;flex-wrap:wrap}
+.my-veh.show{display:flex}
+.my-veh strong{color:var(--naranja)}
+.my-veh button{background:var(--naranja);color:#111;border:0;border-radius:8px;padding:.45rem .8rem;font-weight:700;font-size:.8rem;min-height:36px}
+.my-veh .mv-x{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4)}
+.product-fit{align-self:flex-start;font-size:.7rem;font-weight:700;color:#15803D;background:#ECFDF3;border:1px solid #BBF7D0;border-radius:6px;padding:.1rem .5rem}
+.results-tools{display:flex;gap:.7rem;flex-wrap:wrap;align-items:center;margin-top:.6rem}
+.results-tools label{display:flex;align-items:center;gap:.35rem;font-size:.85rem;font-weight:600}
+.results-tools select{padding:.5rem .6rem;border:2px solid var(--gris-borde);border-radius:8px;font-size:.85rem;min-height:40px;background:#fff}
+.nf-box{padding:2rem 1rem}
+.nf-btn{background:#1FA855;color:#fff;border:0;border-radius:12px;padding:.9rem 1.2rem;font-weight:700;font-size:.95rem;margin-top:.9rem;min-height:48px}
+.nf-btn:hover{background:#178a45}
+.cant-find{text-align:center;margin-top:1.4rem;color:var(--gris-texto);font-size:.9rem}
+.cant-find button{background:none;border:0;color:var(--naranja-texto);font-weight:700;text-decoration:underline;font-size:.9rem;min-height:40px}
+.related{margin-top:.8rem}
+.related h3{font-size:.95rem;font-weight:800;margin-bottom:.6rem}
+.related-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:.6rem}
+@media(min-width:640px){.related-grid{grid-template-columns:repeat(4,1fr)}}
+.rel-card{border:1px solid var(--gris-borde);border-radius:12px;padding:.5rem;cursor:pointer;background:#fff;display:flex;flex-direction:column;gap:.25rem;text-align:left}
+.rel-card:hover{border-color:var(--naranja)}
+.rel-card img{width:100%;aspect-ratio:1/1;object-fit:contain;background:var(--gris-claro);border-radius:8px}
+.rel-name{font-size:.78rem;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rel-price{font-size:.9rem;font-weight:800}
+.howto{background:var(--gris-claro);padding:2rem 1rem;border-top:1px solid var(--gris-borde)}
+.howto-inner{max-width:1100px;margin:0 auto}
+.howto h2{font-size:1.4rem;font-weight:800;letter-spacing:-.3px;margin-bottom:1rem}
+.steps{display:grid;grid-template-columns:1fr;gap:.8rem}
+@media(min-width:768px){.steps{grid-template-columns:repeat(3,1fr)}}
+.step{background:#fff;border:1px solid var(--gris-borde);border-radius:14px;padding:1rem}
+.step b{display:inline-flex;width:28px;height:28px;border-radius:50%;background:var(--naranja);color:#111;align-items:center;justify-content:center;margin-bottom:.4rem}
+.step h3{font-size:1rem;font-weight:700;margin-bottom:.2rem}
+.step p{font-size:.88rem;color:var(--gris-texto)}
+.howto-info{display:flex;flex-wrap:wrap;gap:1rem;margin-top:1rem;color:var(--gris-texto);font-size:.9rem;align-items:center}
+.howto-info a{color:var(--naranja-texto);font-weight:700}
+.cartbar{position:fixed;left:0;right:0;bottom:0;background:#111;color:#fff;padding:.6rem .9rem;display:none;align-items:center;gap:.7rem;z-index:998;box-shadow:0 -4px 16px rgba(0,0,0,.25)}
+.cartbar.show{display:flex}
+.cb-info{flex:1;font-size:.8rem;line-height:1.3}
+.cb-info strong{display:block;font-size:.95rem}
+.cartbar button{border:0;border-radius:10px;padding:.7rem 1rem;font-weight:700;min-height:44px}
+.cb-open{background:#fff;color:#111}
+.cb-wa{background:#1FA855;color:#fff}
+body.has-cartbar .whatsapp-float{bottom:88px}
+body.has-cartbar footer{padding-bottom:5rem}
+@media(min-width:900px){.cartbar{display:none!important}body.has-cartbar .whatsapp-float{bottom:20px}body.has-cartbar footer{padding-bottom:1rem}}
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#FF6B1A">
@@ -1763,6 +1807,7 @@ footer {
 <button type="button" class="qf-clear" id="qfClear">Limpiar</button>
 </div>
 </section>
+<div class="my-veh" id="myVehBar" role="status"></div>
 
 <div class="sidebar-overlay" id="sidebarOverlay"
   onclick="toggleSidebar()"></div>
@@ -1841,9 +1886,37 @@ Encuentra el repuesto que necesitas para tu vehículo.
 <div class="search-results-header">
 <h2 id="searchResultsTitle">Resultados</h2>
 <span class="count" id="searchResultsCount"></span>
+<div class="results-tools">
+<label for="sortSel">Ordenar</label>
+<select id="sortSel">
+<option value="rel">Relevancia</option>
+<option value="asc">Menor precio</option>
+<option value="desc">Mayor precio</option>
+<option value="new">Más nuevos</option>
+</select>
+<label for="availChk"><input type="checkbox" id="availChk"> Solo disponibles</label>
+</div>
 </div>
 <div class="search-results-grid" id="searchResultsGrid"></div>
 <div class="pagination" id="pagination"></div>
+<div class="cant-find" id="cantFind">¿No ves lo que buscas?
+<button type="button" onclick="consultarBusqueda()">Pídelo por WhatsApp, lo conseguimos</button></div>
+</section>
+
+<section class="howto" aria-labelledby="howtoTitle">
+<div class="howto-inner">
+<h2 id="howtoTitle">Cómo comprar en 3 pasos</h2>
+<div class="steps">
+<div class="step"><b>1</b><h3>Busca tu repuesto</h3><p>Elige la marca y el modelo de tu vehículo, o escribe el nombre o el código.</p></div>
+<div class="step"><b>2</b><h3>Arma tu pedido</h3><p>Agrega los productos al carrito y revisa el total en $ y en Bs.</p></div>
+<div class="step"><b>3</b><h3>Confirma por WhatsApp</h3><p>Te confirmamos disponibilidad y forma de pago. Retiras en tienda.</p></div>
+</div>
+<div class="howto-info">
+<span id="howtoAddr"></span>
+<span id="howtoSched"></span>
+<a id="howtoMap" href="#" target="_blank" rel="noopener" style="display:none">Cómo llegar</a>
+</div>
+</div>
 </section>
 
 <section class="about-section">
@@ -1908,6 +1981,12 @@ Conoce más
 <button class="confirm-wa" onclick="enviarPedido()">Enviar por WhatsApp</button>
 <button class="order-back" onclick="closeModal('orderModal')">Volver al carrito</button>
 </div>
+</div>
+
+<div class="cartbar" id="cartBar" role="region" aria-label="Resumen del carrito">
+<div class="cb-info"><span id="cbCount"></span><strong id="cbTotal"></strong></div>
+<button type="button" class="cb-open" onclick="toggleCart()">Ver carrito</button>
+<button type="button" class="cb-wa" onclick="pedirPorWhatsApp()">Pedir</button>
 </div>
 
 <div class="cart-sidebar" id="cartSidebar"
@@ -2001,6 +2080,11 @@ let currentSlide = 0;
 let carouselTimer = null;
 let flashSalesIds = [];
 let aboutUsData = {};
+let myVeh = null;
+try { myVeh = JSON.parse(localStorage.getItem('akira_veh')) || null; } catch(e) { myVeh = null; }
+let sortMode = 'rel';
+let onlyAvail = false;
+let showAllMode = false;
 
 // ============================================================
 // UTILIDADES
@@ -2121,6 +2205,117 @@ function cardButtonHtml(p, base) {
     'onclick="event.stopPropagation();addToCart(\'' + p.id + '\')">' +
     (base === 'offer-card-btn' ? 'Agregar al carrito' : 'Agregar') +
     '</button>';
+}
+
+// ============================================================
+// MI VEHÍCULO (se recuerda en este teléfono) y ORDEN DE RESULTADOS
+// ============================================================
+function saveMyVeh(brand, model) {
+  if (!brand || !model) return;
+  myVeh = { b: brand, m: model };
+  try { localStorage.setItem('akira_veh', JSON.stringify(myVeh)); } catch (e) {}
+  renderMyVehBar();
+}
+function compatMiVehiculo(p) {
+  if (!myVeh || !myVeh.b) return false;
+  var b = myVeh.b.toLowerCase(), m = (myVeh.m || '').toLowerCase();
+  return (p.compatibility || []).some(function(c) {
+    if (!c.brand || c.brand.toLowerCase() !== b) return false;
+    return !m || (c.model && c.model.toLowerCase() === m);
+  });
+}
+function fitBadgeHtml(p) {
+  return compatMiVehiculo(p) ?
+    '<div class="product-fit">\u2713 Compatible con tu vehículo</div>' : '';
+}
+function renderMyVehBar() {
+  var el = document.getElementById('myVehBar');
+  if (!el) return;
+  if (!myVeh || !myVeh.b) { el.className = 'my-veh'; el.innerHTML = ''; return; }
+  el.className = 'my-veh show';
+  el.innerHTML = 'Tu vehículo: <strong>' +
+    escapeHTML(myVeh.b + (myVeh.m ? ' ' + myVeh.m : '')) + '</strong>' +
+    '<button type="button" onclick="verMiVehiculo()">Ver repuestos</button>' +
+    '<button type="button" class="mv-x" onclick="olvidarVehiculo()">Cambiar</button>';
+}
+window.verMiVehiculo = function() {
+  if (!myVeh) return;
+  activeBrand = myVeh.b;
+  activeModel = myVeh.m || null;
+  activeSub = null;
+  activeCategory = null;
+  searchQuery = '';
+  var si = document.getElementById('searchInput');
+  if (si) si.value = '';
+  var st = document.getElementById('searchInputTop');
+  if (st) st.value = '';
+  applyFilters();
+  irAResultados();
+};
+window.olvidarVehiculo = function() {
+  myVeh = null;
+  try { localStorage.removeItem('akira_veh'); } catch (e) {}
+  renderMyVehBar();
+  renderRecommended();
+  renderOffers();
+  if (searchQuery || activeCategory || activeBrand || activeModel || activeSub || showAllMode) applyFilters(true);
+  var b = document.getElementById('qfBrand');
+  if (b && b.focus) b.focus();
+};
+function ordenarProductos(list) {
+  var arr = list.slice();
+  if (sortMode === 'asc' || sortMode === 'desc') {
+    arr.sort(function(a, b) {
+      var pa = calculateDiscountedPrice(a.price, a.discount);
+      var pb = calculateDiscountedPrice(b.price, b.discount);
+      return sortMode === 'asc' ? pa - pb : pb - pa;
+    });
+  } else if (sortMode === 'new') {
+    arr.sort(function(a, b) {
+      return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+    });
+  } else if (myVeh) {
+    var fit = arr.filter(compatMiVehiculo);
+    var rest = arr.filter(function(p) { return !compatMiVehiculo(p); });
+    arr = fit.concat(rest);
+  }
+  return arr;
+}
+
+// Productos parecidos para la ficha: misma categoría, mismo vehículo, con existencia
+function relatedHtml(product) {
+  var cands = products.filter(function(x) {
+    return x.id !== product.id && x.category === product.category;
+  });
+  if (!cands.length) return '';
+  var mine = (product.compatibility || []).map(function(c) {
+    return (c.brand || '').toLowerCase() + '|' + (c.model || '').toLowerCase();
+  });
+  cands.forEach(function(x) {
+    var sc = 0;
+    if (product.subcategory && x.subcategory === product.subcategory) sc += 2;
+    if ((x.compatibility || []).some(function(c) {
+      return mine.indexOf((c.brand || '').toLowerCase() + '|' +
+        (c.model || '').toLowerCase()) !== -1;
+    })) sc += 3;
+    var st = stockInfo(x);
+    if (!st || st.cls !== 'out') sc += 1;
+    x._rs = sc;
+  });
+  cands.sort(function(a, b) { return b._rs - a._rs; });
+  var h = '<div class="related"><h3>También te puede servir</h3>' +
+    '<div class="related-grid">';
+  cands.slice(0, 4).forEach(function(x) {
+    var img = x.thumbnail || (x.images && x.images[0]) || x.image || '';
+    var fp = formatPrices(x.price, x.discount);
+    h += '<button type="button" class="rel-card" onclick="openProductDetail(\'' +
+      x.id + '\')">' +
+      (img ? '<img src="' + escapeHTML(optUrl(img, 300)) + '" data-o="' +
+        escapeHTML(img) + '" onerror="imgFallback(this)" alt="" loading="lazy">' : '') +
+      '<span class="rel-name">' + escapeHTML(x.name) + '</span>' +
+      '<span class="rel-price">$' + fp.finalPrice.toFixed(2) + '</span></button>';
+  });
+  return h + '</div></div>';
 }
 
 // ============================================================
@@ -2335,6 +2530,7 @@ window.filterByModel = function(ev, catIdx, brandIdx, modelIdx, subIdx) {
   activeCategory = cat.nombre;
   activeBrand = brand.marca;
   activeModel = model;
+  saveMyVeh(activeBrand, activeModel);
   activeSub = (subIdx !== null && subIdx !== undefined && cat.subcategorias) ?
     (cat.subcategorias[subIdx] || null) : null;
   searchQuery = '';
@@ -2357,15 +2553,9 @@ window.showAllProducts = function() {
   if (si) si.value = '';
   var st = document.getElementById('searchInputTop');
   if (st) st.value = '';
-  var src = document.getElementById('searchResultsContainer');
-  var rs = document.getElementById('recommendedSection');
-  if (src) src.style.display = 'block';
-  if (rs) rs.style.display = 'none';
-  var title = document.getElementById('searchResultsTitle');
-  if (title) title.textContent = 'Todos los productos';
+  showAllMode = true;
   currentPage = 1;
-  renderSearchResults(products);
-  syncQuickFilter();
+  applyFilters();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
 
@@ -2508,6 +2698,7 @@ function irAResultados() {
   });
   msel.addEventListener('change', function() {
     activeModel = msel.value || null;
+    if (activeBrand && activeModel) saveMyVeh(activeBrand, activeModel);
     applyFilters();
     irAResultados();
   });
@@ -2518,6 +2709,7 @@ function irAResultados() {
     if (activeCategory) irAResultados();
   });
   clr.addEventListener('click', function() {
+    showAllMode = false;
     activeBrand = null;
     activeModel = null;
     activeCategory = null;
@@ -2528,6 +2720,19 @@ function irAResultados() {
     var st = document.getElementById('searchInputTop');
     if (st) st.value = '';
     applyFilters();
+  });
+})();
+
+(function() {
+  var s = document.getElementById('sortSel');
+  var a = document.getElementById('availChk');
+  if (s) s.addEventListener('change', function() {
+    sortMode = s.value;
+    applyFilters(true);
+  });
+  if (a) a.addEventListener('change', function() {
+    onlyAvail = a.checked;
+    applyFilters(true);
   });
 })();
 
@@ -2579,14 +2784,23 @@ function applyFilters(keepPage) {
       });
     });
   }
-  var hasFilter = searchQuery || activeCategory ||
+  if (onlyAvail) {
+    filtered = filtered.filter(function(p) {
+      var st = stockInfo(p);
+      return !st || st.cls !== 'out';
+    });
+  }
+  filtered = ordenarProductos(filtered);
+  var realFilter = searchQuery || activeCategory ||
     activeBrand || activeModel || activeSub;
+  if (realFilter) showAllMode = false;
+  var hasFilter = realFilter || showAllMode;
   var src = document.getElementById('searchResultsContainer');
   var rs = document.getElementById('recommendedSection');
   if (hasFilter) {
     if (rs) rs.style.display = 'none';
     if (src) src.style.display = 'block';
-    var title = 'Resultados';
+    var title = (showAllMode && !realFilter) ? 'Todos los productos' : 'Resultados';
     if (searchQuery) {
       title = 'Búsqueda: "' + searchQuery + '"';
     } else if (activeModel) {
@@ -2637,14 +2851,19 @@ function renderSearchResults(filteredProducts) {
       ' producto' + (filteredProducts.length === 1 ? '' : 's');
   }
   if (filteredProducts.length === 0) {
-    grid.innerHTML = '<div class="no-results">' +
+    grid.innerHTML = '<div class="no-results nf-box">' +
       '<strong>No se encontraron productos</strong>' +
-      'Prueba con otra búsqueda o escríbenos por WhatsApp: ' +
-      'lo conseguimos para ti.' +
-      '</div>';
+      'Prueba con otra búsqueda, o cuéntanos qué necesitas y lo ' +
+      'conseguimos para ti.<br>' +
+      '<button type="button" class="nf-btn" onclick="consultarBusqueda()">' +
+      'Pedirlo por WhatsApp</button></div>';
     if (pagination) pagination.innerHTML = '';
+    var cf0 = document.getElementById('cantFind');
+    if (cf0) cf0.style.display = 'none';
     return;
   }
+  var cf = document.getElementById('cantFind');
+  if (cf) cf.style.display = '';
   var totalPages = Math.ceil(
     filteredProducts.length / PRODUCTS_PER_PAGE
   );
@@ -2740,6 +2959,7 @@ function renderProductCard(p) {
     html += '<div class="product-brand">' +
       escapeHTML(p.brand) + '</div>';
   }
+  html += fitBadgeHtml(p);
   if (p.code) {
     html += '<div class="product-code">Código: ' +
       escapeHTML(p.code) + '</div>';
@@ -3093,10 +3313,12 @@ async function loadData() {
     } catch(e) { console.error('Brands:', e); }
 
     applySiteConfig();
+    applyHowto();
     applyAboutUs();
     renderFooter();
     renderDrawerMenu();
     renderQuickFilter();
+    renderMyVehBar();
     renderCarousel();
     renderOffers();
     renderRecommended();
@@ -3120,6 +3342,23 @@ function applySiteConfig() {
   if (nameEl) nameEl.textContent = siteConfig.companyName;
   document.title = siteConfig.companyName +
     ' - Repuestos Automotrices';
+}
+
+function applyHowto() {
+  var a = document.getElementById('howtoAddr');
+  var s = document.getElementById('howtoSched');
+  var m = document.getElementById('howtoMap');
+  if (a && siteConfig.address) {
+    a.textContent = '\uD83D\uDCCD ' + siteConfig.address;
+  }
+  if (s && siteConfig.schedule) {
+    s.textContent = '\uD83D\uDD52 ' + siteConfig.schedule;
+  }
+  if (m && siteConfig.address) {
+    m.href = 'https://www.google.com/maps/search/?api=1&query=' +
+      encodeURIComponent(siteConfig.address);
+    m.style.display = '';
+  }
 }
 
 function applyAboutUs() {
@@ -3331,6 +3570,7 @@ window.openProductDetail = async function(productId) {
   detailHtml += '<h2>' + escapeHTML(product.name) + '</h2>';
   detailHtml += priceBox;
   detailHtml += stockHtml;
+  detailHtml += fitBadgeHtml(product);
   if (product.description) {
     detailHtml += '<div class="detail-section-title">' +
       'Descripción</div>';
@@ -3338,6 +3578,7 @@ window.openProductDetail = async function(productId) {
       escapeHTML(product.description) + '</div>';
   }
   detailHtml += techSheetHtml;
+  detailHtml += relatedHtml(product);
   detailHtml += '</div></div>';
   detailHtml += '<div class="detail-actions">';
   if (!agotado) {
@@ -3363,7 +3604,7 @@ window.openProductDetail = async function(productId) {
 
   var content = document.getElementById('productDetailContent');
   var modal = document.getElementById('productDetailModal');
-  if (content) content.innerHTML = detailHtml;
+  if (content) { content.innerHTML = detailHtml; content.scrollTop = 0; }
   if (modal) modal.classList.add('active');
 };
 
@@ -3467,6 +3708,7 @@ function updateCartUI() {
     cartItems.innerHTML = '<div class="cart-empty">' +
       'Tu carrito está vacío</div>';
     cartTotals.innerHTML = '';
+    setCartBar(0, 0);
     return;
   }
   var html = '';
@@ -3513,6 +3755,20 @@ function updateCartUI() {
     ' / Bs. ' + (totalUsd * bcvRate).toFixed(2) +
     '</span></div>';
   cartTotals.innerHTML = th;
+  setCartBar(totalItems, totalUsd);
+}
+
+function setCartBar(n, total) {
+  var bar = document.getElementById('cartBar');
+  if (!bar) return;
+  var show = n > 0;
+  bar.classList.toggle('show', show);
+  document.body.classList.toggle('has-cartbar', show);
+  var c = document.getElementById('cbCount');
+  var t = document.getElementById('cbTotal');
+  if (c) c.textContent = n + (n === 1 ? ' artículo' : ' artículos');
+  if (t) t.textContent = '$' + total.toFixed(2) +
+    ' / Bs. ' + (total * bcvRate).toFixed(2);
 }
 
 // ============================================================
@@ -3623,6 +3879,24 @@ window.enviarPedido = function() {
   closeModal('orderModal');
   abrirWhatsApp('https://wa.me/' + waNumber() +
     '?text=' + encodeURIComponent(armarMensajePedido(cust)));
+};
+
+window.consultarBusqueda = function() {
+  var t = document.getElementById('searchInputTop');
+  var q = t && t.value ? t.value.trim() : '';
+  var v = '';
+  if (activeBrand) v = activeBrand + (activeModel ? ' ' + activeModel : '');
+  else if (myVeh) v = myVeh.b + (myVeh.m ? ' ' + myVeh.m : '');
+  var msg = 'Hola, estoy buscando este repuesto:';
+  if (q) msg += '\n"' + q + '"';
+  if (activeCategory) {
+    msg += '\nCategoría: ' + activeCategory +
+      (activeSub ? ' › ' + activeSub : '');
+  }
+  if (v) msg += '\nVehículo: ' + v;
+  msg += '\n\n¿Lo pueden conseguir? ¿Qué precio tendría?';
+  abrirWhatsApp('https://wa.me/' + waNumber() +
+    '?text=' + encodeURIComponent(msg));
 };
 
 window.pedirProducto = function(productId) {
