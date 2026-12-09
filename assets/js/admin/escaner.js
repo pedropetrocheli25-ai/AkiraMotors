@@ -119,7 +119,10 @@
     var res = '';
     try { res = st.onCode ? (st.onCode(code) || '') : ''; } catch (e) { console.error('Escáner:', e); }
     if (st.continuous && st.stream) setMsg('✔ ' + code + (res ? ' — ' + res : ''));
-    else close();
+    else {
+      close();
+      if (res) say(res.charAt(0).toUpperCase() + res.slice(1), /no existe|no encontr/i.test(res) ? 'error' : 'ok');
+    }
   }
 
   function loop() {
@@ -215,10 +218,10 @@
   }
 
   // ---------- Buscadores que reciben el código ----------
-  // modo: caja (continuo, agrega a la factura) | lista (busca y elige el producto) | filtro | campo
+  // modo: caja (agrega a la factura) | lista (busca y elige el producto) | filtro | campo
   var TARGETS = {
-    'aksK-search': { modo: 'caja', continuo: true },
-    'aksC-search': { modo: 'lista', continuo: true },
+    'aksK-search': { modo: 'caja' },
+    'aksC-search': { modo: 'lista' },
     'aksC-hsearch': { modo: 'lista' },
     'aksE-q': { modo: 'lista' },
     'aksK-q': { modo: 'lista' },
@@ -260,7 +263,7 @@
             if (p) el = box.querySelector('.aks-result[data-id="' + p.id + '"]');
             if (!el) { var all = box.querySelectorAll('.aks-result'); if (all.length === 1) el = all[0]; }
           }
-          if (el) { el.click(); if (t.continuo) { inp.value = ''; fire(inp, 'input'); } return p ? p.name : 'listo'; }
+          if (el) { el.click(); if (t.continuo) { inp.value = ''; fire(inp, 'input'); } return p ? 'agregado: ' + p.name : 'listo'; }
           return p ? p.name : 'no encontré ese código';
         }
         if (t.modo === 'filtro') { inp.value = code; fire(inp, 'input'); return ''; }
@@ -365,6 +368,8 @@
     b.setAttribute('aria-label', 'Consulta rápida: escanear un producto');
     b.textContent = '\uD83D\uDCF7';
     b.addEventListener('click', function () {
+      var inCaja = document.querySelector('#section-caja.active'), cinp = $('aksK-search');
+      if (inCaja && cinp) { run('aksK-search', cinp); return; }
       open({ title: 'Consulta rápida de producto', onCode: function (code) { quick(code); return ''; } });
     });
     document.body.appendChild(b);
