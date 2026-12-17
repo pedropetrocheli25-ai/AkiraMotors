@@ -218,8 +218,8 @@
     if (ic) new MutationObserver(hints).observe(ic, { childList: true, subtree: true });
   }
 
-  // ---------- Módulos del inventario: producto rápido, edición rápida y fotos de facturas ----------
-  ['inventario-rapido.js', 'facturas-fotos.js'].forEach(function (f) {
+  // ---------- Módulos extra del panel (menu-orden.js va al final para ordenar todo lo demás) ----------
+  ['inventario-rapido.js', 'facturas-fotos.js', 'vehiculo-tipo.js', 'proveedores.js', 'inventario-parado.js', 'menu-orden.js'].forEach(function (f) {
     var sc = document.createElement('script');
     sc.src = 'assets/js/admin/' + f + '?v=1';
     sc.async = false;
