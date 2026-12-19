@@ -243,8 +243,11 @@ button:focus:not(:focus-visible) { outline: none; }
 .qf-clear { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.4);
   border-radius: 10px; padding: .7rem .9rem; font-weight: 600; font-size: .85rem; min-height: 44px; }
 .qf-clear:hover { border-color: var(--naranja); color: var(--naranja); }
+#qfTipo { grid-column: 1 / -1; }
 @media (min-width: 768px) {
   .qf-inner { grid-template-columns: auto 1fr 1fr 1fr auto; align-items: center; gap: .7rem; }
+  .qf-inner.qf-has-tipo { grid-template-columns: auto 1fr 1fr 1fr 1fr auto; }
+  #qfTipo { grid-column: auto; }
   .qf-title { grid-column: auto; font-size: .8rem; }
 }
 .sidebar-search {
@@ -1795,6 +1798,11 @@ body.has-cartbar footer{padding-bottom:5rem}
   aria-label="Buscar repuestos por vehículo">
 <div class="qf-inner">
 <span class="qf-title">Busca por tu vehículo</span>
+<select id="qfTipo" aria-label="Tipo de vehículo" style="display:none">
+<option value="">Autos y motos</option>
+<option value="auto">Repuestos de auto</option>
+<option value="moto">Repuestos de moto</option>
+</select>
 <select id="qfBrand" aria-label="Marca del vehículo">
 <option value="">Marca</option>
 </select>
@@ -2085,6 +2093,7 @@ try { myVeh = JSON.parse(localStorage.getItem('akira_veh')) || null; } catch(e) 
 let sortMode = 'rel';
 let onlyAvail = false;
 let showAllMode = false;
+let activeTipo = null;
 
 // ============================================================
 // UTILIDADES
@@ -2244,6 +2253,7 @@ window.verMiVehiculo = function() {
   activeModel = myVeh.m || null;
   activeSub = null;
   activeCategory = null;
+  activeTipo = null;
   searchQuery = '';
   var si = document.getElementById('searchInput');
   if (si) si.value = '';
@@ -2258,7 +2268,7 @@ window.olvidarVehiculo = function() {
   renderMyVehBar();
   renderRecommended();
   renderOffers();
-  if (searchQuery || activeCategory || activeBrand || activeModel || activeSub || showAllMode) applyFilters(true);
+  if (searchQuery || activeCategory || activeBrand || activeModel || activeSub || activeTipo || showAllMode) applyFilters(true);
   var b = document.getElementById('qfBrand');
   if (b && b.focus) b.focus();
 };
@@ -2485,6 +2495,7 @@ window.filterByCategory = function(ev, catIdx) {
   activeModel = null;
   activeSub = null;
   searchQuery = '';
+  activeTipo = null;
   applyFilters();
   toggleSidebar();
 };
@@ -2500,6 +2511,7 @@ window.filterBySub = function(ev, catIdx, subIdx) {
   activeBrand = null;
   activeModel = null;
   searchQuery = '';
+  activeTipo = null;
   applyFilters();
   toggleSidebar();
 };
@@ -2516,6 +2528,7 @@ window.filterByBrand = function(ev, catIdx, brandIdx, subIdx) {
   activeSub = (subIdx !== null && subIdx !== undefined && cat.subcategorias) ?
     (cat.subcategorias[subIdx] || null) : null;
   searchQuery = '';
+  activeTipo = null;
   applyFilters();
   toggleSidebar();
 };
@@ -2534,6 +2547,7 @@ window.filterByModel = function(ev, catIdx, brandIdx, modelIdx, subIdx) {
   activeSub = (subIdx !== null && subIdx !== undefined && cat.subcategorias) ?
     (cat.subcategorias[subIdx] || null) : null;
   searchQuery = '';
+  activeTipo = null;
   applyFilters();
   toggleSidebar();
 };
@@ -2549,6 +2563,7 @@ window.showAllProducts = function() {
   activeBrand = null;
   activeModel = null;
   activeSub = null;
+  activeTipo = null;
   var si = document.getElementById('searchInput');
   if (si) si.value = '';
   var st = document.getElementById('searchInputTop');
@@ -2599,7 +2614,35 @@ if (searchInputEl) {
 }
 
 // ============================================================
-// FILTRO RÁPIDO POR VEHÍCULO (Marca > Modelo > Categoría)
+// AUTO Y MOTO: el tipo de cada marca viene del catálogo (catalogo.tipos)
+// ============================================================
+function tipoDe(brand) {
+  var t = catalogo && catalogo.tipos;
+  return t && t[String(brand || '').toLowerCase()] === 'moto' ? 'moto' : 'auto';
+}
+// Tipos de vehículo que tiene un producto según su compatibilidad ([] = universal)
+function tiposDe(p) {
+  var seen = {};
+  (p.compatibility || []).forEach(function(c) {
+    if (c.brand) seen[tipoDe(c.brand)] = true;
+  });
+  return Object.keys(seen);
+}
+// Los productos sin vehículos (aceites, herramientas...) valen para ambos tipos
+function productoEsDeTipo(p, tipo) {
+  var ts = tiposDe(p);
+  return ts.length === 0 || ts.indexOf(tipo) !== -1;
+}
+function hayAmbosTipos() {
+  var a = false, m = false;
+  products.forEach(function(p) {
+    tiposDe(p).forEach(function(t) { if (t === 'moto') m = true; else a = true; });
+  });
+  return a && m;
+}
+
+// ============================================================
+// FILTRO RÁPIDO POR VEHÍCULO (Tipo > Marca > Modelo > Categoría)
 // ============================================================
 function cmpEs(a, b) {
   return String(a).localeCompare(String(b), 'es', { numeric: true, sensitivity: 'base' });
@@ -2609,10 +2652,18 @@ function renderQuickFilter() {
   var bsel = document.getElementById('qfBrand');
   var csel = document.getElementById('qfCat');
   if (!bsel || !csel) return;
+  var tsel = document.getElementById('qfTipo');
+  var ambos = hayAmbosTipos();
+  if (tsel) {
+    tsel.style.display = ambos ? '' : 'none';
+    var inner = tsel.parentNode;
+    if (inner && inner.classList) inner.classList.toggle('qf-has-tipo', ambos);
+  }
   var brands = {};
   products.forEach(function(p) {
     (p.compatibility || []).forEach(function(c) {
       if (!c.brand) return;
+      if (activeTipo && ambos && tipoDe(c.brand) !== activeTipo) return;
       var k = c.brand.toLowerCase();
       if (!brands[k]) brands[k] = c.brand;
     });
@@ -2658,7 +2709,9 @@ function syncQuickFilter() {
   var bsel = document.getElementById('qfBrand');
   var msel = document.getElementById('qfModel');
   var csel = document.getElementById('qfCat');
+  var tsel = document.getElementById('qfTipo');
   if (!bsel || !msel || !csel) return;
+  if (tsel) tsel.value = activeTipo || '';
   selectByText(bsel, activeBrand);
   if (bsel.value) {
     var ms = modelsOfBrand(bsel.value);
@@ -2684,15 +2737,26 @@ function irAResultados() {
 }
 
 (function() {
+  var tsel = document.getElementById('qfTipo');
   var bsel = document.getElementById('qfBrand');
   var msel = document.getElementById('qfModel');
   var csel = document.getElementById('qfCat');
   var clr = document.getElementById('qfClear');
   if (!bsel || !msel || !csel || !clr) return;
+  if (tsel) tsel.addEventListener('change', function() {
+    activeTipo = tsel.value || null;
+    activeBrand = null;
+    activeModel = null;
+    activeSub = null;
+    renderQuickFilter();
+    applyFilters();
+    if (activeTipo) irAResultados();
+  });
   bsel.addEventListener('change', function() {
     activeBrand = bsel.value || null;
     activeModel = null;
     activeSub = null;
+    if (activeBrand && hayAmbosTipos()) activeTipo = tipoDe(activeBrand);
     applyFilters();
     if (activeBrand) irAResultados();
   });
@@ -2710,6 +2774,8 @@ function irAResultados() {
   });
   clr.addEventListener('click', function() {
     showAllMode = false;
+    activeTipo = null;
+    renderQuickFilter();
     activeBrand = null;
     activeModel = null;
     activeCategory = null;
@@ -2756,6 +2822,11 @@ function applyFilters(keepPage) {
       return p.subcategory === activeSub;
     });
   }
+  if (activeTipo) {
+    filtered = filtered.filter(function(p) {
+      return productoEsDeTipo(p, activeTipo);
+    });
+  }
   if (activeBrand) {
     filtered = filtered.filter(function(p) {
       if (p.compatibility && p.compatibility.length > 0) {
@@ -2792,7 +2863,7 @@ function applyFilters(keepPage) {
   }
   filtered = ordenarProductos(filtered);
   var realFilter = searchQuery || activeCategory ||
-    activeBrand || activeModel || activeSub;
+    activeBrand || activeModel || activeSub || activeTipo;
   if (realFilter) showAllMode = false;
   var hasFilter = realFilter || showAllMode;
   var src = document.getElementById('searchResultsContainer');
@@ -2812,6 +2883,8 @@ function applyFilters(keepPage) {
       title = activeCategory + ' › ' + activeSub;
     } else if (activeCategory) {
       title = activeCategory;
+    } else if (activeTipo) {
+      title = activeTipo === 'moto' ? 'Repuestos de moto' : 'Repuestos de auto';
     }
     var titleEl = document.getElementById('searchResultsTitle');
     if (titleEl) titleEl.textContent = title;
