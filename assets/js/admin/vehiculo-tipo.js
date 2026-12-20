@@ -68,5 +68,37 @@
     };
   }
 
+  // Producto rápido: en la lista de marcas, las motos se ven con "(moto)"
+  var fetched = false;
+  function ensureTipos(cb) {
+    if (catalogo.tipos || fetched || !window.AKS) return cb();
+    fetched = true;
+    window.AKS.db().collection('settings').doc('catalogo').get().then(function (d) {
+      if (d.exists && d.data().tipos && !catalogo.tipos) catalogo.tipos = d.data().tipos;
+      cb();
+    }).catch(cb);
+  }
+  function relabel() {
+    var sel = $('qpVBrand');
+    if (!sel) return;
+    ensureTipos(function () {
+      var t = catalogo.tipos || {};
+      Array.prototype.forEach.call(sel.options, function (o) {
+        if (!o.value) return;
+        var label = o.value + (t[lc(o.value)] === 'moto' ? ' (moto)' : '');
+        if (o.textContent !== label) o.textContent = label;
+      });
+    });
+  }
+  var watching = false;
+  var iv = setInterval(function () {
+    var sel = $('qpVBrand');
+    if (!sel || watching) return;
+    watching = true;
+    clearInterval(iv);
+    new MutationObserver(relabel).observe(sel, { childList: true });
+    relabel();
+  }, 1500);
+
   decorate();
 })();
