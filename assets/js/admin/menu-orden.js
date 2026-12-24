@@ -13,7 +13,7 @@
     ['Vender', [/^caja/, /cotizaci/, /facturas realizadas/, /cuentas por cobrar/]],
     ['Comprar', [/^compras/, /proveedores/, /gastos/, /precios y reposici/]],
     ['Inventario', [/^productos$/, /producto rapido/, /edicion rapida/, /^catalogo$/, /importar/, /conteo/, /etiquetas/, /bajo stock/, /alertas de inventario/, /dinero parado/]],
-    ['Clientes', [/^clientes$/, /seguimiento/]],
+    ['Clientes', [/^clientes$/, /precios por cliente/, /seguimiento/]],
     ['Dinero', [/apertura|cierre/, /conciliar/, /reportes/, /tasa bcv/, /tasa usdt/]],
     ['Tienda web', [/marcas/, /carrusel/, /quienes somos/, /pie de pagina/]],
     ['Configuración', [/ajustes/, /control interno/]]
