@@ -1,0 +1,11 @@
+.git
+.assetsignore
+.wrangler
+node_modules
+wrangler.toml
+worker.js
+functions
+api
+firestore.rules
+vercel.json
+README.md

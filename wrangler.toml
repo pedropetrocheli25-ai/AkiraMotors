@@ -1,4 +1,10 @@
 name = "akiramotors"
-pages_build_output_dir = "."
+main = "worker.js"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
+keep_vars = true
+
+[assets]
+directory = "."
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/p/*", "/sitemap.xml", "/robots.txt"]
