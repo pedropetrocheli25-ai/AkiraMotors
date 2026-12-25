@@ -1,0 +1,4 @@
+name = "akiramotors"
+pages_build_output_dir = "."
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]

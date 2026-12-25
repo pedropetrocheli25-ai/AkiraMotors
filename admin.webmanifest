@@ -4,7 +4,7 @@
   "description": "Caja, inventario y facturas de Akira Motors.",
   "id": "/admin.html",
   "start_url": "/admin.html?source=pwa",
-  "scope": "/admin.html",
+  "scope": "/admin",
   "display": "standalone",
   "background_color": "#111111",
   "theme_color": "#111111",
