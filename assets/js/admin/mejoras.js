@@ -219,7 +219,7 @@
   }
 
   // ---------- Módulos extra del panel (menu-orden.js va al final para ordenar todo lo demás) ----------
-  ['inventario-rapido.js', 'facturas-fotos.js', 'vehiculo-tipo.js', 'proveedores.js', 'inventario-parado.js', 'precios-cliente.js', 'promos.js', 'menu-orden.js'].forEach(function (f) {
+  ['inventario-rapido.js', 'facturas-fotos.js', 'vehiculo-tipo.js', 'proveedores.js', 'inventario-parado.js', 'precios-cliente.js', 'promos.js', 'vehiculos-clientes.js', 'menu-orden.js'].forEach(function (f) {
     var sc = document.createElement('script');
     sc.src = 'assets/js/admin/' + f + '?v=1';
     sc.async = false;
