@@ -68,7 +68,7 @@
     };
   }
 
-  // Producto rápido: en la lista de marcas, las motos se ven con "(moto)"
+  // Producto rápido: en la lista de marcas, las motos se ven con "(moto)" y se puede filtrar Auto o Moto
   var fetched = false;
   function ensureTipos(cb) {
     if (catalogo.tipos || fetched || !window.AKS) return cb();
@@ -81,13 +81,28 @@
   function relabel() {
     var sel = $('qpVBrand');
     if (!sel) return;
+    var f = $('qpVTipo');
+    if (!f) {
+      f = document.createElement('select');
+      f.id = 'qpVTipo';
+      f.title = 'Mostrar marcas de auto o de moto';
+      f.style.cssText = STY;
+      f.innerHTML = '<option value="">Autos y motos</option>' + OPTS;
+      f.addEventListener('change', relabel);
+      sel.parentNode.insertBefore(f, sel);
+    }
     ensureTipos(function () {
       var t = catalogo.tipos || {};
+      var quitar = false;
       Array.prototype.forEach.call(sel.options, function (o) {
         if (!o.value) return;
-        var label = o.value + (t[lc(o.value)] === 'moto' ? ' (moto)' : '');
+        var tipo = t[lc(o.value)] === 'moto' ? 'moto' : 'auto';
+        var label = o.value + (tipo === 'moto' ? ' (moto)' : '');
         if (o.textContent !== label) o.textContent = label;
+        o.hidden = o.disabled = !!f.value && f.value !== tipo;
+        if (o.disabled && sel.value === o.value) quitar = true;
       });
+      if (quitar) { sel.value = ''; sel.dispatchEvent(new Event('change', { bubbles: true })); }
     });
   }
   var watching = false;
