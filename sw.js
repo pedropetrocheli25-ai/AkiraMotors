@@ -1,7 +1,7 @@
 // Service worker de Akira Motors: permite instalar la web como app.
 // Siempre prioriza la red (para no mostrar precios ni código viejos). El caché solo se usa sin internet.
-// El panel, la API y Firebase nunca se guardan en caché.
-var VERSION = 'akira-v2';
+// El panel, la API y Firebase nunca pasan por aquí.
+var VERSION = 'akira-v3';
 var SHELL = ['/offline.html', '/assets/icons/icon-192.png'];
 
 // Se guarda una copia limpia: algunos servidores redirigen /offline.html a /offline
@@ -28,13 +28,8 @@ self.addEventListener('fetch', function (e) {
   if (url.origin !== location.origin) return;
   var path = url.pathname;
   if (path.indexOf('/api/') === 0 || path.indexOf('/p/') === 0) return;
-  var isAdmin = path === '/admin' || path === '/admin.html' || path.indexOf('/assets/js/admin/') === 0;
-  if (isAdmin) {
-    if (req.mode === 'navigate') {
-      e.respondWith(fetch(req).catch(function () { return caches.match('/offline.html'); }));
-    }
-    return;
-  }
+  // El panel va siempre directo a internet
+  if (path === '/admin' || path === '/admin.html' || path.indexOf('/assets/js/admin/') === 0) return;
   e.respondWith(
     fetch(req).then(function (res) {
       if (res && res.status === 200 && res.type === 'basic' && !res.redirected) {
