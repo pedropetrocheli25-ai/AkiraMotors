@@ -4,6 +4,7 @@ import { onRequest } from './functions/api/[name].js';
 // Añade las promociones a la tienda sin modificar index.html. Si no encuentra un punto, lo deja igual.
 function conPromos(html) {
   const antes = (ancla, codigo) => { html = html.replace(ancla, () => codigo + ancla); };
+  antes('</head>', '<script src="/assets/js/tienda/enlaces-seguros.js"></script>\n');
   antes('</head>', '<script src="/assets/js/tienda/promos-tienda.js"></script>\n');
   antes('products.push(obj);', 'if (window.akPromo) window.akPromo(obj, flashDoc);\n');
   antes("priceHtml += '<span class=\"product-price-bs\">Bs. ' +",
