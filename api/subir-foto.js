@@ -47,7 +47,7 @@ module.exports = Object.assign(async (req, res) => {
   if (!base) faltan.push('SUPABASE_URL');
   if (!key) faltan.push('SUPABASE_SERVICE_KEY');
   if (!bucket) faltan.push('SUPABASE_BUCKET');
-  if (faltan.length) { res.status(503).json({ error: 'Supabase no esta configurado en Vercel', code: 'no_config', faltan }); return; }
+  if (faltan.length) { res.status(503).json({ error: 'Supabase no esta configurado en el servidor', code: 'no_config', faltan }); return; }
   try {
     const m = String(req.headers.authorization || '').match(/^Bearer (.+)$/);
     if (!m || !(await checkOwner(m[1]))) { res.status(401).json({ error: 'Sin autorizacion' }); return; }
