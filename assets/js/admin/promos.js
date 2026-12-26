@@ -78,7 +78,7 @@
 
   AKS.init(function () {
     root = AKS.addSection('promos', '<h2 class="section-title">Promociones</h2>' +
-      '<div class="alert-info">Por ahora aplican en Caja, cotizaciones, etiquetas y escáner. <strong>La tienda web todavía no las muestra.</strong></div>' +
+      '<div class="alert-info">Aplican en la tienda web, Caja, cotizaciones, etiquetas y escáner.</div>' +
       '<div class="admin-card"><div class="form-group"><label>Nombre</label><input type="text" id="prName" maxlength="60"></div>' +
       '<div class="form-row"><div class="form-group"><label>Descuento %</label><input type="text" id="prPct" inputmode="decimal"></div>' +
       '<div class="form-group"><label>Desde</label><input type="date" id="prFrom"></div><div class="form-group"><label>Hasta (incluido)</label><input type="date" id="prTo"></div></div>' +

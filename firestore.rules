@@ -91,7 +91,11 @@ service cloud.firestore {
       allow delete: if false;
     }
     match /clients/{id} {
-      allow read, create, update: if isAdmin();
+      // Solo el dueño puede asignar precio de taller o mayorista (tier)
+      allow read: if isAdmin();
+      allow create: if isAdmin() && (isOwner() || request.resource.data.get('tier', '') == '');
+      allow update: if isAdmin()
+        && (isOwner() || request.resource.data.get('tier', '') == resource.data.get('tier', ''));
       allow delete: if isOwner();
     }
     match /quotes/{id} {
