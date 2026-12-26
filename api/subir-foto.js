@@ -1,5 +1,5 @@
 // POST /api/subir-foto  -> guarda una foto en Supabase Storage y devuelve su enlace publico.
-// Solo personal autorizado (Firebase Auth + coleccion admins). Variables de Vercel:
+// Solo el dueño (Firebase Auth + coleccion admins; el cajero no). Variables del servidor:
 // SUPABASE_URL, SUPABASE_SERVICE_KEY, SUPABASE_BUCKET
 const API_KEY = 'AIzaSyAU77yzh7Tm3RPuuvVcxlCt26u2ljmsBK0';
 const FS = 'https://firestore.googleapis.com/v1/projects/akiramotors-cc498/databases/(default)/documents/';
@@ -22,7 +22,7 @@ function kind(b) {
   return null;
 }
 
-async function checkAdmin(token) {
+async function checkOwner(token) {
   const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + API_KEY, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: token })
   });
@@ -33,7 +33,9 @@ async function checkAdmin(token) {
   const d = await fetch(FS + 'admins/' + encodeURIComponent(uid), { headers: { Authorization: 'Bearer ' + token } });
   if (!d.ok) return false;
   const doc = await d.json();
-  return !!(doc.fields && doc.fields.isAdmin && doc.fields.isAdmin.booleanValue === true);
+  const f = doc.fields || {};
+  // Igual que en las reglas: sin "role" o distinto de 'cajero' es dueño
+  return !!(f.isAdmin && f.isAdmin.booleanValue === true) && !(f.role && f.role.stringValue === 'cajero');
 }
 
 module.exports = Object.assign(async (req, res) => {
@@ -48,7 +50,7 @@ module.exports = Object.assign(async (req, res) => {
   if (faltan.length) { res.status(503).json({ error: 'Supabase no esta configurado en Vercel', code: 'no_config', faltan }); return; }
   try {
     const m = String(req.headers.authorization || '').match(/^Bearer (.+)$/);
-    if (!m || !(await checkAdmin(m[1]))) { res.status(401).json({ error: 'Sin autorizacion' }); return; }
+    if (!m || !(await checkOwner(m[1]))) { res.status(401).json({ error: 'Sin autorizacion' }); return; }
     const body = await readBody(req, 3 * 1024 * 1024).catch(() => null);
     if (!body || !body.length) { res.status(413).json({ error: 'Archivo vacio o mayor a 3 MB' }); return; }
     const k = kind(body);
