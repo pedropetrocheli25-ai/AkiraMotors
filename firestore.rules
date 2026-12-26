@@ -17,6 +17,18 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('role', 'dueno') != 'cajero';
     }
 
+    // Número de cero o más (rechaza textos y negativos)
+    function monto(v) { return v is number && v >= 0; }
+
+    function ventaValida(v) {
+      return v.status == 'completed'
+        && monto(v.totalUsd) && monto(v.totalBs) && monto(v.paidUsd) && monto(v.discount)
+        && monto(v.rate) && v.rate > 0
+        && monto(v.discountPct) && v.discountPct <= 100
+        && v.items is list && v.items.size() > 0 && v.items.size() <= 60
+        && v.payments is list;
+    }
+
     // Datos históricos de la tienda anterior: solo dueño
     match /users/{id} { allow read, write: if isOwner(); }
     match /phones/{id} { allow read, write: if isOwner(); }
@@ -38,9 +50,10 @@ service cloud.firestore {
                                'catalogo', 'deliveryConfig', 'appSettings', 'flashSales', 'aboutUs']
                   || isAdmin();
       allow write: if isOwner();
-      // El cajero solo puede avanzar el contador de facturas
-      allow create, update: if isAdmin() && docId == 'adminSettings'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['saleCounter']);
+      // El cajero solo puede avanzar el contador de facturas, de uno en uno
+      allow update: if isAdmin() && docId == 'adminSettings'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['saleCounter'])
+        && request.resource.data.saleCounter == resource.data.get('saleCounter', 0) + 1;
     }
 
     match /products/{id} {
@@ -51,7 +64,7 @@ service cloud.firestore {
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock', 'updatedAt', 'packSynced'])
         && (!('stock' in request.resource.data.diff(resource.data).affectedKeys())
-            || request.resource.data.stock <= resource.data.stock);
+            || (request.resource.data.stock is number && request.resource.data.stock <= resource.data.stock));
     }
     // El cajero necesita leer el costo para registrar la ganancia de la venta
     match /productCosts/{id} {
@@ -83,7 +96,7 @@ service cloud.firestore {
     // Ventas: nunca se borran. El dueño solo puede anularlas o registrar devoluciones (no cambiar otros datos).
     match /sales/{id} {
       allow read: if isAdmin();
-      allow create: if isAdmin() && request.resource.data.status == 'completed';
+      allow create: if isAdmin() && ventaValida(request.resource.data);
       allow update: if isOwner()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
           ['status', 'voidReason', 'voidedBy', 'voidedAt', 'items', 'subtotal', 'discount', 'totalUsd', 'totalBs',
@@ -104,13 +117,22 @@ service cloud.firestore {
     }
     // Cuentas por cobrar (fiado/apartado) y sus abonos
     match /receivables/{id} {
-      allow read, create: if isAdmin();
+      allow read: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.status == 'open'
+        && monto(request.resource.data.totalUsd) && monto(request.resource.data.paidUsd)
+        && monto(request.resource.data.balanceUsd);
+      // El saldo nunca sube y lo abonado nunca baja
       allow update: if isAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paidUsd', 'balanceUsd', 'status', 'lastPaymentAt', 'delivered', 'deliveredAt']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paidUsd', 'balanceUsd', 'status', 'lastPaymentAt', 'delivered', 'deliveredAt'])
+        && monto(request.resource.data.balanceUsd) && request.resource.data.balanceUsd <= resource.data.balanceUsd
+        && monto(request.resource.data.paidUsd) && request.resource.data.paidUsd >= resource.data.paidUsd
+        && request.resource.data.status in ['open', 'paid'];
       allow delete: if false;
     }
     match /receivablePayments/{id} {
-      allow read, create: if isAdmin();
+      allow read: if isAdmin();
+      allow create: if isAdmin() && monto(request.resource.data.amount) && request.resource.data.amount > 0
+        && monto(request.resource.data.amountUsd) && monto(request.resource.data.creditUsd);
       allow update, delete: if false;
     }
     match /cashOpenings/{id} {
