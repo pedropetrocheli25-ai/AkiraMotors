@@ -8,7 +8,7 @@
 
   // Todas las columnas que entiende el importador (el orden no importa, el nombre sí)
   var HEAD = ['codigo', 'nombre', 'categoria', 'subcategoria', 'marca', 'costo', 'precio', 'stock', 'descuento',
-    'parte', 'posicion', 'lado', 'condicion', 'compatibilidad', 'especificaciones', 'busqueda', 'moneda', 'descripcion'];
+    'parte', 'posicion', 'lado', 'condicion', 'compatibilidad', 'especificaciones', 'busqueda', 'moneda', 'ubicacion', 'descripcion'];
   var TPL = HEAD.filter(function (h) { return h !== 'descripcion'; }); // la descripción ya no se pide
   var REQ = ['codigo', 'nombre', 'categoria', 'costo', 'precio'];
   var POS = ['Delantero', 'Trasero', 'Ambos'];
@@ -48,7 +48,8 @@
       ['compatibilidad', 'No', 'Vehículos como Marca|Modelo|Tipo. Varios se separan con + (el Tipo es opcional).', 'Chevrolet|Optra|Design + Mitsubishi|Lancer|CB1'],
       ['especificaciones', 'No', 'Pares Nombre:Valor separados con +.', 'Material:Cerámica + Ancho:120 mm'],
       ['busqueda', 'No', 'Palabras extra para que lo encuentren en la tienda.', 'pastillas frenos'],
-      ['moneda', 'No', 'USDT o USD: en qué moneda compraste. Vacío = USDT.', 'USDT']
+      ['moneda', 'No', 'USDT o USD: en qué moneda compraste. Vacío = USDT.', 'USDT'],
+      ['ubicacion', 'No', 'Dónde está en el almacén (máximo 30 letras).', 'Estante B-3']
     ];
     return '<div class="aks-wrap" style="margin-top:.6rem"><table class="aks-table"><thead><tr><th>Columna</th><th>Obligatoria</th><th>Qué poner</th><th>Ejemplo</th></tr></thead><tbody>' +
       rows.map(function (r) {
@@ -59,7 +60,7 @@
   }
 
   function parseCSV(text) {
-    text = text.replace(/^﻿/, '');
+    text = text.replace(/^\uFEFF/, '');
     var first = text.split(/\r?\n/)[0] || '';
     var d = (first.split(';').length > first.split(',').length) ? ';' : ',';
     var rows = [], row = [], cur = '', q = false, i, c;
@@ -141,12 +142,12 @@
   function template() {
     var ex = [
       ['A-001', 'Pastilla de freno delantera', 'Frenos', 'Pastillas', 'Bosch', '6,50', '10,00', '5', '0', '04465-0K090', 'Delantero', 'Ambos Lados', 'Nuevo',
-        'Chevrolet|Optra|Design + Mitsubishi|Lancer|CB1', 'Material:Cerámica + Ancho:120 mm', 'pastillas frenos', 'USDT'],
+        'Chevrolet|Optra|Design + Mitsubishi|Lancer|CB1', 'Material:Cerámica + Ancho:120 mm', 'pastillas frenos', 'USDT', 'Estante B-3'],
       ['A-002', 'Filtro de aceite', 'Filtros', '', 'Wix', '2,00', '4,00', '12', '0', '', '', '', 'Nuevo',
-        'Toyota|Corolla', 'Rosca:3/4-16', 'filtro aceite', 'USDT']
+        'Toyota|Corolla', 'Rosca:3/4-16', 'filtro aceite', 'USDT', '']
     ];
     var lines = [TPL.join(';')].concat(ex.map(function (r) { return r.map(csvCell).join(';'); }));
-    var csv = '﻿' + lines.join('\r\n') + '\r\n';
+    var csv = '\uFEFF' + lines.join('\r\n') + '\r\n';
     var a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     a.download = 'Plantilla_productos_AkiraMotors.csv';
@@ -201,6 +202,7 @@
         else if (/^(usd|dolar|dolares|\$)$/.test(mn)) cur = 'usd';
         else why = 'moneda debe ser USDT o USD';
       }
+      if (!why && g('ubicacion').length > 30) why = 'ubicación muy larga (máximo 30 letras)';
       if (!why && g('compatibilidad')) {
         var pc = parseCompat(g('compatibilidad'), catObj);
         if (pc.err) why = pc.err; else compat = pc.list;
@@ -213,16 +215,16 @@
       seen[AKS.norm(code)] = 1;
       good.push({ code: code, name: name, cat: cat, sub: sub, brand: g('marca'), cost: cost, price: price, stock: stock,
         disc: disc, desc: g('descripcion'), part: g('parte'), pos: pos, side: side, cond: cond, cur: cur,
-        compat: compat, specs: specs, terms: g('busqueda') });
+        compat: compat, specs: specs, terms: g('busqueda'), loc: g('ubicacion') });
     }
     var h = '<strong>' + good.length + '</strong> producto(s) listos para importar · <span class="aks-bad">' + errs.length + ' omitido(s)</span>';
     if (errs.length) h += '<div style="margin-top:.4rem">' + errs.slice(0, 50).join('<br>') + (errs.length > 50 ? '<br>...' : '') + '</div>';
     if (good.length) {
-      h += '<div class="aks-wrap" style="margin-top:.6rem"><table class="aks-table"><thead><tr><th>Código</th><th>Nombre</th><th>Categoría</th><th>Costo</th><th>Precio</th><th>Stock</th><th>Vehículos</th></tr></thead><tbody>' +
+      h += '<div class="aks-wrap" style="margin-top:.6rem"><table class="aks-table"><thead><tr><th>Código</th><th>Nombre</th><th>Categoría</th><th>Costo</th><th>Precio</th><th>Stock</th><th>Ubicación</th><th>Vehículos</th></tr></thead><tbody>' +
         good.slice(0, 20).map(function (x) {
           var veh = x.compat.map(function (c) { return c.brand + ' ' + c.model + (c.type ? ' ' + c.type : ''); }).join(', ');
           return '<tr><td>' + AKS.esc(x.code) + '</td><td>' + AKS.esc(x.name) + '</td><td>' + AKS.esc(x.cat) + (x.sub ? ' › ' + AKS.esc(x.sub) : '') + '</td><td>' + AKS.usd(x.cost) +
-            '</td><td>' + AKS.usd(x.price) + '</td><td>' + x.stock + '</td><td>' + (veh ? AKS.esc(veh) : '-') + '</td></tr>';
+            '</td><td>' + AKS.usd(x.price) + '</td><td>' + x.stock + '</td><td>' + (x.loc ? AKS.esc(x.loc) : '-') + '</td><td>' + (veh ? AKS.esc(veh) : '-') + '</td></tr>';
         }).join('') + '</tbody></table></div>' + (good.length > 20 ? '<div class="aks-muted">Vista previa de los primeros 20.</div>' : '');
       $('aksI-go').style.display = '';
     }
@@ -239,11 +241,13 @@
         good.slice(i, i + 90).forEach(function (x) {
           var ref = db.collection('products').doc();
           var margin = x.price > 0 ? AKS.r2((x.price - x.cost) / x.price * 100) : 0;
-          b.set(ref, { code: x.code, brand: x.brand, name: x.name, description: x.desc, price: x.price, discount: x.disc,
+          var prod = { code: x.code, brand: x.brand, name: x.name, description: x.desc, price: x.price, discount: x.disc,
             stock: x.stock, category: x.cat, subcategory: x.sub, recommended: false,
             attributes: { category: x.cat, subcategory: x.sub, brand: x.brand, partNumber: x.part, position: x.pos, side: x.side, condition: x.cond },
             specifications: x.specs, compatibility: x.compat, searchTerms: x.terms, thumbnail: null, image: null, images: null,
-            createdAt: now, updatedAt: now });
+            createdAt: now, updatedAt: now };
+          if (x.loc) prod.location = x.loc; // mismo campo que usa "Ubicaciones"
+          b.set(ref, prod);
           b.set(db.collection('productCosts').doc(ref.id), { costPrice: x.cost, margin: margin, costCurrency: x.cur, updatedAt: now });
           b.set(db.collection('costHistory').doc(), { productId: ref.id, code: x.code, name: x.name, type: 'alta', refId: '',
             supplier: '', invoiceNumber: '', costBefore: 0, costAfter: x.cost, priceBefore: 0, priceAfter: x.price,
