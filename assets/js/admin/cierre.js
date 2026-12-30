@@ -69,10 +69,25 @@
     });
   }
 
+  // Devoluciones entregadas ese día, aunque la factura sea de hasta 180 días antes
+  async function addRefunds(date) {
+    var from = new Date(date + 'T12:00:00');
+    from.setDate(from.getDate() - 180);
+    var snap = await AKS.db().collection('sales').where('dateKey', '>=', AKS.dateKey(from)).where('dateKey', '<=', date).get();
+    snap.forEach(function (d) {
+      var s = d.data();
+      if (s.status !== 'completed') return;
+      (s.refunds || []).forEach(function (r) {
+        if (AKS.dateKey(new Date(r.at)) === date) expected[r.method] = (expected[r.method] || 0) - r.amount;
+      });
+    });
+  }
+
   async function calc() {
     var date = $('aksQ-date').value;
     if (!date) { alert('Elige la fecha'); return; }
     abonosUsd = 0; expected = {}; nSales = 0; totalUsd = 0; changeUsd = 0; outflows = 0; outList = []; elec = [];
+    var sinEgresos = false;
     try {
       var snap = await AKS.db().collection('sales').where('dateKey', '==', date).get();
       snap.forEach(function (d) {
@@ -85,8 +100,8 @@
             elec.push({ key: d.id + ':' + k, sale: s.saleNumber, method: p.method, currency: p.currency, amount: p.amount, ref: p.ref || '' });
           }
         });
-        (s.refunds || []).forEach(function (r) { expected[r.method] = (expected[r.method] || 0) - r.amount; });
       });
+      await addRefunds(date);
       // Abonos de cuentas por cobrar recibidos ese día
       var ab = await AKS.db().collection('receivablePayments').where('dateKey', '==', date).get();
       ab.forEach(function (d) {
@@ -104,21 +119,26 @@
         openings.efectivo_usd = (openings.efectivo_usd || 0) + (Number(x.efectivo_usd) || 0);
         openings.efectivo_bs = (openings.efectivo_bs || 0) + (Number(x.efectivo_bs) || 0);
       });
-      // Salidas del día: gastos y compras pagadas, por método de pago
-      var ex = await AKS.db().collection('expenses').where('paidDateKey', '==', date).get();
-      ex.forEach(function (d) {
-        var x = d.data();
-        if (x.status !== 'paid' || !x.paidMethod) return;
-        expected[x.paidMethod] = (expected[x.paidMethod] || 0) - x.paidAmount; outflows += x.amountUsd;
-        outList.push((x.description || x.category) + ' (' + x.paidMethod + ')');
-      });
-      var pu = await AKS.db().collection('purchases').where('paidDateKey', '==', date).get();
-      pu.forEach(function (d) {
-        var x = d.data();
-        if (x.status !== 'active' || x.paymentStatus !== 'paid' || !x.paymentMethod) return;
-        expected[x.paymentMethod] = (expected[x.paymentMethod] || 0) - x.paidAmount; outflows += x.totalUsd;
-        outList.push('Compra ' + x.invoiceNumber + ' ' + x.supplier + ' (' + x.paymentMethod + ')');
-      });
+      // Salidas del día: gastos y compras pagadas, por método de pago (solo el dueño puede leerlas)
+      try {
+        var ex = await AKS.db().collection('expenses').where('paidDateKey', '==', date).get();
+        ex.forEach(function (d) {
+          var x = d.data();
+          if (x.status !== 'paid' || !x.paidMethod) return;
+          expected[x.paidMethod] = (expected[x.paidMethod] || 0) - x.paidAmount; outflows += x.amountUsd;
+          outList.push((x.description || x.category) + ' (' + x.paidMethod + ')');
+        });
+        var pu = await AKS.db().collection('purchases').where('paidDateKey', '==', date).get();
+        pu.forEach(function (d) {
+          var x = d.data();
+          if (x.status !== 'active' || x.paymentStatus !== 'paid' || !x.paymentMethod) return;
+          expected[x.paymentMethod] = (expected[x.paymentMethod] || 0) - x.paidAmount; outflows += x.totalUsd;
+          outList.push('Compra ' + x.invoiceNumber + ' ' + x.supplier + ' (' + x.paymentMethod + ')');
+        });
+      } catch (e) {
+        if (e.code !== 'permission-denied') throw e;
+        sinEgresos = true;
+      }
       $('aksQ-elec').innerHTML = elec.length ? '<h4 style="margin:1rem 0 .4rem">Verificación de pagos electrónicos</h4>' +
         '<div class="aks-muted">Marca cada pago cuando lo veas en tu banco o en el punto de venta.</div>' +
         '<div class="aks-wrap"><table class="aks-table"><thead><tr><th>✓</th><th>Factura</th><th>Método</th><th>Monto</th><th>Referencia</th></tr></thead><tbody>' +
@@ -131,7 +151,8 @@
       $('aksQ-info').innerHTML = 'Facturas completadas: <strong>' + nSales + '</strong> · Total vendido: <strong>' +
         AKS.usd(totalUsd) + '</strong> · Vuelto entregado: ' + AKS.usd(changeUsd) +
         (abonosUsd ? ' · Abonos recibidos: <strong>' + AKS.usd(abonosUsd) + '</strong>' : '') +
-        (outflows ? ' · Pagos de gastos/compras: <strong>' + AKS.usd(outflows) + '</strong> (' + AKS.esc(outList.join('; ')) + ')' : '');
+        (outflows ? ' · Pagos de gastos/compras: <strong>' + AKS.usd(outflows) + '</strong> (' + AKS.esc(outList.join('; ')) + ')' : '') +
+        (sinEgresos ? ' · <span class="aks-bad">No incluye gastos ni compras pagados hoy (solo el dueño los ve)</span>' : '');
       $('aksQ-body').innerHTML = METHODS.map(inputRow).join('');
       ['efectivo_usd', 'efectivo_bs'].forEach(function (k) {
         var oi = root.querySelector('[data-open="' + k + '"]');
