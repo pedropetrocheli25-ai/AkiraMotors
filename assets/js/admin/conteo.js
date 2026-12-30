@@ -18,21 +18,22 @@
       '<div id="aksN-list" class="aks-muted" style="margin-top:.8rem">Cargando...</div></div>';
   }
 
+  // Stock que había cuando se contó: la diferencia se calcula contra ese valor
+  function base(p) { return root.__base[p.id] !== undefined ? root.__base[p.id] : p.stock; }
+  function parse(v) { return AKS.q(Number(String(v).replace(',', '.'))); }
+
   function render() {
     var q = AKS.norm($('aksN-q').value), only = $('aksN-onlydiff').checked;
-    var keep = {};
-    root.querySelectorAll('[data-cnt]').forEach(function (i) { if (i.value !== '') keep[i.getAttribute('data-cnt')] = i.value; });
-    root.__keep = Object.assign(root.__keep || {}, keep);
     var rows = AKS.products.filter(function (p) {
       var v = root.__keep[p.id];
-      if (only && !(v !== undefined && v !== '' && Number(v) !== p.stock)) return false;
+      if (only && !(v !== undefined && v !== '' && parse(v) !== base(p))) return false;
       return !q || AKS.norm([p.code, p.name, p.brand, p.partNumber].join(' ')).indexOf(q) !== -1;
     }).slice(0, 300);
     if (!rows.length) { $('aksN-list').innerHTML = 'Sin productos.'; return; }
     $('aksN-list').innerHTML = '<div class="aks-wrap"><table class="aks-table"><thead><tr><th>Código</th><th>Producto</th>' +
       '<th>Stock en sistema</th><th>Contado</th><th>Diferencia</th></tr></thead><tbody>' + rows.map(function (p) {
         var v = root.__keep[p.id];
-        var d = (v !== undefined && v !== '') ? Number(v) - p.stock : null;
+        var d = (v !== undefined && v !== '') ? AKS.q(parse(v) - base(p)) : null;
         return '<tr><td>' + AKS.esc(p.code) + '</td><td>' + AKS.esc(p.name) + '</td><td>' + p.stock +
           '</td><td><input type="number" min="0" step="any" style="width:90px" data-cnt="' + AKS.esc(p.id) + '" value="' +
           (v === undefined ? '' : AKS.esc(v)) + '"></td><td data-dif="' + AKS.esc(p.id) + '">' + difHtml(d) + '</td></tr>';
@@ -44,13 +45,14 @@
   }
 
   async function apply() {
-    var keep = root.__keep || {}, todo = [];
+    var keep = root.__keep, todo = [];
     AKS.products.forEach(function (p) {
       var v = keep[p.id];
       if (v === undefined || v === '') return;
-      var n = AKS.q(Number(String(v).replace(',', '.')));
+      var n = parse(v);
       if (!isFinite(n) || n < 0) return;
-      if (n !== p.stock) todo.push({ p: p, n: n });
+      var delta = AKS.q(n - base(p));
+      if (delta !== 0) todo.push({ p: p, delta: delta });
     });
     if (!todo.length) { alert('No hay diferencias que ajustar'); return; }
     if (!confirm('Se ajustará el stock de ' + todo.length + ' producto(s). ¿Continuar?')) return;
@@ -58,26 +60,29 @@
     $('aksN-apply').disabled = true;
     for (var i = 0; i < todo.length; i++) {
       try {
+        var before = 0, after = 0;
         await db.runTransaction(async function (tx) {
           var ref = db.collection('products').doc(todo[i].p.id);
           var s = await tx.get(ref);
           if (!s.exists) throw new Error('no existe');
-          var before = Number(s.data().stock) || 0, after = todo[i].n;
+          before = Number(s.data().stock) || 0;
+          after = Math.max(0, AKS.q(before + todo[i].delta));
           tx.update(ref, { stock: after, updatedAt: new Date().toISOString() });
           AKS.movement(tx, { productId: todo[i].p.id, code: todo[i].p.code, name: todo[i].p.name,
-            type: 'ajuste_conteo', qty: after - before, stockBefore: before, stockAfter: after,
+            type: 'ajuste_conteo', qty: AKS.q(after - before), stockBefore: before, stockAfter: after,
             refType: 'conteo', refId: '' });
         });
-        if (todo[i].n !== todo[i].p.stock) AKS.log('ajuste_conteo', todo[i].p.code + ' - ' + todo[i].p.name + ': ' + todo[i].p.stock + ' -> ' + todo[i].n, { before: todo[i].p.stock, after: todo[i].n });
+        AKS.log('ajuste_conteo', todo[i].p.code + ' - ' + todo[i].p.name + ': ' + before + ' -> ' + after, { before: before, after: after });
+        delete root.__keep[todo[i].p.id];
+        delete root.__base[todo[i].p.id];
         ok++;
       } catch (e) { console.error(e); fail++; }
     }
     $('aksN-apply').disabled = false;
-    root.__keep = {};
     try { await AKS.packSync(); } catch (e) { console.error(e); }
     await AKS.loadProducts(true);
     render();
-    alert('Ajustados: ' + ok + (fail ? ' · con error: ' + fail : ''));
+    alert('Ajustados: ' + ok + (fail ? ' · con error (siguen en la lista): ' + fail : ''));
   }
 
   async function open() {
@@ -89,16 +94,19 @@
     root = AKS.addSection('conteo', html());
     if (!root) return;
     root.__keep = {};
+    root.__base = {};
     $('aksN-q').addEventListener('input', render);
     $('aksN-onlydiff').addEventListener('change', render);
     $('aksN-apply').addEventListener('click', apply);
     root.addEventListener('input', function (ev) {
       var id = ev.target.getAttribute && ev.target.getAttribute('data-cnt');
       if (!id) return;
-      root.__keep[id] = ev.target.value;
       var p = AKS.products.filter(function (x) { return x.id === id; })[0];
+      root.__keep[id] = ev.target.value;
+      if (ev.target.value === '') delete root.__base[id];
+      else if (root.__base[id] === undefined) root.__base[id] = p.stock;
       $('aksN-list').querySelector('[data-dif="' + id + '"]').innerHTML =
-        ev.target.value === '' ? '' : difHtml(AKS.q(Number(String(ev.target.value).replace(',', '.')) - p.stock));
+        ev.target.value === '' ? '' : difHtml(AKS.q(parse(ev.target.value) - base(p)));
     });
     AKS.addMenuItem('Conteo físico', 'conteo', open, 'inventario');
   });
