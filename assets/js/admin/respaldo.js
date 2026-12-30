@@ -13,7 +13,9 @@
     ['bcvHistory', 'Historial de tasa'], ['cashCloses', 'Cierres de caja'],
     ['settings', 'Ajustes'], ['brands', 'Marcas'], ['carouselSlides', 'Carrusel'],
     ['orders', 'Pedidos web (antiguos)'], ['receivables', 'Cuentas por cobrar'],
-    ['receivablePayments', 'Abonos'], ['cashOpenings', 'Aperturas de caja'], ['auditLog', 'Registro de control']
+    ['receivablePayments', 'Abonos'], ['cashOpenings', 'Aperturas de caja'], ['auditLog', 'Registro de control'],
+    ['expenses', 'Gastos y deudas'], ['quotes', 'Cotizaciones'], ['admins', 'Usuarios del sistema'],
+    ['productImages', 'Fotos de productos']
   ];
   function $(id) { return document.getElementById(id); }
 
@@ -26,6 +28,7 @@
     try {
       for (var i = 0; i < COLLECTIONS.length; i++) {
         var name = COLLECTIONS[i][0];
+        if (name === 'productImages' && !withImg) continue;
         st.textContent = 'Leyendo ' + COLLECTIONS[i][1] + '...';
         try {
           var snap = await AKS.db().collection(name).get();

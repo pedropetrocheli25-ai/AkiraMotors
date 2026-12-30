@@ -60,11 +60,12 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isOwner();
       // El cajero solo puede descontar stock al vender
-      // y nunca puede SUBIR el stock (solo bajarlo); la sincronización de cajas también solo baja
+      // y nunca puede SUBIR el stock (solo bajarlo, sin pasar de cero); la sincronización de cajas también solo baja
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock', 'updatedAt', 'packSynced'])
         && (!('stock' in request.resource.data.diff(resource.data).affectedKeys())
-            || (request.resource.data.stock is number && request.resource.data.stock <= resource.data.stock));
+            || (request.resource.data.stock is number && request.resource.data.stock >= 0
+                && request.resource.data.stock <= resource.data.stock));
     }
     // El cajero necesita leer el costo para registrar la ganancia de la venta
     match /productCosts/{id} {
@@ -142,6 +143,10 @@ service cloud.firestore {
     match /cashCloses/{id} {
       allow read, create: if isAdmin();
       allow update, delete: if false;
+    }
+    // Teléfono como escáner: cada usuario solo ve sus propias lecturas
+    match /scanSessions/{uid}/events/{eventId} {
+      allow read, create, update, delete: if isAdmin() && request.auth.uid == uid;
     }
   }
 }

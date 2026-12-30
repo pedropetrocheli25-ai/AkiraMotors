@@ -43,7 +43,7 @@
       $('qpCode').dispatchEvent(new Event('input', { bubbles: true }));
       return p ? 'Ya existe: ' + p.name : 'Código puesto en Producto rápido';
     }
-    var id = { products: 'productSearch', edicion: 'edQ', conteo: 'aksN-q' };
+    var id = { products: 'adminProductSearch', edicion: 'edQ', conteo: 'aksN-q' };
     var sec = document.querySelector('.admin-section.active');
     var campo = sec && $(id[sec.id.replace('section-', '')]);
     if (campo) {
