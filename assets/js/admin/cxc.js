@@ -17,49 +17,73 @@
 
   function html() {
     return '<h2 class="section-title">Cuentas por cobrar</h2>' +
-      '<div class="admin-card"><div id="aksC-sum" class="aks-muted" style="margin-bottom:.6rem"></div>' +
-      '<div class="aks-inline"><select id="aksC-f"><option value="open">Pendientes</option><option value="late">Vencidas</option>' +
-      '<option value="apartado">Apartados por entregar</option><option value="paid">Pagadas</option></select>' +
-      '<input type="text" id="aksC-q" placeholder="Buscar cliente o factura" style="max-width:240px"></div>' +
+      '<div class="admin-card"><div id="aksCx-sum" class="aks-muted" style="margin-bottom:.6rem"></div>' +
+      '<div class="aks-inline"><select id="aksCx-f"><option value="open">Pendientes</option><option value="late">Vencidas</option>' +
+      '<option value="apartado">Apartados por entregar</option><option value="paid">Pagadas</option><option value="voided">Anuladas</option></select>' +
+      '<input type="text" id="aksCx-q" placeholder="Buscar cliente o factura" style="max-width:240px"></div>' +
       '<div style="overflow-x:auto;margin-top:.6rem"><table class="admin-table"><thead><tr><th>Cliente</th><th>Factura</th><th>Tipo</th>' +
-      '<th>Total</th><th>Abonado</th><th>Saldo</th><th>Desde</th><th>Límite</th><th></th></tr></thead><tbody id="aksC-body"></tbody></table></div></div>';
+      '<th>Total</th><th>Abonado</th><th>Saldo</th><th>Desde</th><th>Límite</th><th></th></tr></thead><tbody id="aksCx-body"></tbody></table></div></div>';
   }
 
-  function isLate(r) { return r.status === 'open' && r.dueDate && r.dueDate < AKS.dateKey(); }
+  function isOpen(r) { return r.status === 'open' && !r.voided; }
+  function isLate(r) { return isOpen(r) && r.dueDate && r.dueDate < AKS.dateKey(); }
 
   function render() {
-    var q = AKS.norm($('aksC-q').value), f = $('aksC-f').value, tot = 0, n = 0, late = 0;
-    rows.forEach(function (r) { if (r.status === 'open') { tot += r.balanceUsd; n++; if (isLate(r)) late++; } });
-    $('aksC-sum').innerHTML = 'Por cobrar: <strong>' + AKS.usd(AKS.r2(tot)) + '</strong> en ' + n + ' cuenta(s)' +
+    var q = AKS.norm($('aksCx-q').value), f = $('aksCx-f').value, tot = 0, n = 0, late = 0;
+    rows.forEach(function (r) { if (isOpen(r)) { tot += r.balanceUsd; n++; if (isLate(r)) late++; } });
+    $('aksCx-sum').innerHTML = 'Por cobrar: <strong>' + AKS.usd(AKS.r2(tot)) + '</strong> en ' + n + ' cuenta(s)' +
       (late ? ' · <span class="aks-bad">' + late + ' vencida(s)</span>' : '');
     var list = rows.filter(function (r) {
       if (q && AKS.norm(r.clientName + ' ' + r.saleNumber).indexOf(q) === -1) return false;
+      if (f === 'voided') return !!r.voided;
+      if (r.voided) return false;
       if (f === 'open') return r.status === 'open';
       if (f === 'late') return isLate(r);
       if (f === 'apartado') return r.type === 'apartado' && r.delivered === false && r.status === 'paid';
       return r.status === 'paid';
     });
-    $('aksC-body').innerHTML = list.map(function (r) {
+    $('aksCx-body').innerHTML = list.map(function (r) {
       var acts = '';
-      if (r.status === 'open') acts += '<button class="btn btn-primary btn-small" data-act="pay" data-id="' + r._id + '">Abonar</button> ';
-      if (r.type === 'apartado' && r.delivered === false && r.status === 'paid') acts += '<button class="btn btn-primary btn-small" data-act="deliver" data-id="' + r._id + '">Entregar</button> ';
-      if (r.status === 'open') acts += '<button class="btn btn-secondary btn-small" data-act="wa" data-id="' + r._id + '">Cobrar WhatsApp</button>';
+      if (r.voided) acts = '<span class="aks-bad">Factura anulada' + (r.paidUsd > 0 ? ': revisa el reembolso de lo abonado' : '') + '</span>';
+      else {
+        if (r.status === 'open') acts += '<button class="btn btn-primary btn-small" data-act="pay" data-id="' + r._id + '">Abonar</button> ';
+        if (r.type === 'apartado' && r.delivered === false && r.status === 'paid') acts += '<button class="btn btn-primary btn-small" data-act="deliver" data-id="' + r._id + '">Entregar</button> ';
+        if (r.status === 'open') acts += '<button class="btn btn-secondary btn-small" data-act="wa" data-id="' + r._id + '">Cobrar WhatsApp</button>';
+      }
       return '<tr' + (isLate(r) ? ' style="background:#fff0f0"' : '') + '><td>' + AKS.esc(r.clientName) + '<div class="aks-muted">' + AKS.esc(r.clientPhone || '') + '</div></td><td>' +
         AKS.esc(r.saleNumber) + '</td><td>' + (r.type === 'apartado' ? 'Apartado' : 'Fiado') + '</td><td>' + AKS.usd(r.totalUsd) + '</td><td>' + AKS.usd(r.paidUsd) +
-        '</td><td><strong>' + AKS.usd(r.balanceUsd) + '</strong></td><td>' + AKS.esc(AKS.fmtDate(r.dateKey)) + '</td><td>' +
+        '</td><td><strong>' + AKS.usd(r.voided ? 0 : r.balanceUsd) + '</strong></td><td>' + AKS.esc(AKS.fmtDate(r.dateKey)) + '</td><td>' +
         (r.dueDate ? AKS.esc(AKS.fmtDate(r.dueDate)) : '-') + '</td><td>' + acts + '</td></tr>';
     }).join('') || '<tr><td colspan="9" class="aks-muted">Nada por aquí.</td></tr>';
   }
 
+  // Cruza la cuenta con su factura: anuladas no se cobran y las devoluciones bajan el saldo
+  async function reconcile(r) {
+    if (!r.saleId || !(r.status === 'open' || (r.type === 'apartado' && r.delivered === false))) return;
+    var snap = await AKS.db().collection('sales').doc(r.saleId).get();
+    if (!snap.exists) return;
+    var s = snap.data();
+    if (s.status === 'voided') { r.voided = true; return; }
+    if (r.status !== 'open' || !(s.refunds && s.refunds.length)) return;
+    var due = AKS.r2(Math.max(0, (Number(s.totalUsd) || 0) - (Number(r.paidUsd) || 0)));
+    if (due >= r.balanceUsd - 0.01) return;
+    var upd = { balanceUsd: due < 0.005 ? 0 : due, status: due < 0.005 ? 'paid' : 'open' };
+    await AKS.db().collection('receivables').doc(r._id).update(upd);
+    r.balanceUsd = upd.balanceUsd; r.status = upd.status;
+  }
+
   async function load() {
-    $('aksC-body').innerHTML = '<tr><td colspan="9">Cargando...</td></tr>';
+    $('aksCx-body').innerHTML = '<tr><td colspan="9">Cargando...</td></tr>';
     try {
       var snap = await AKS.db().collection('receivables').get();
       rows = [];
       snap.forEach(function (d) { var r = d.data(); r._id = d.id; rows.push(r); });
       rows.sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+      await Promise.all(rows.map(function (r) {
+        return reconcile(r).catch(function (e) { console.warn('CxC', r.saleNumber, e.message); });
+      }));
       render();
-    } catch (e) { $('aksC-body').innerHTML = '<tr><td colspan="9" class="aks-bad">' + AKS.esc(e.message) + '</td></tr>'; }
+    } catch (e) { $('aksCx-body').innerHTML = '<tr><td colspan="9" class="aks-bad">' + AKS.esc(e.message) + '</td></tr>'; }
   }
 
   function modal(inner) {
@@ -114,6 +138,9 @@
           var s = await tx.get(rRef);
           if (!s.exists || s.data().status !== 'open') throw new Error('Esta cuenta ya no está pendiente.');
           var cur = s.data(), bal = AKS.r2(Number(cur.balanceUsd) - c.cov), now = new Date().toISOString();
+          var sale = await tx.get(db.collection('sales').doc(cur.saleId));
+          if (sale.exists && sale.data().status === 'voided') throw new Error('La factura está anulada: no se puede abonar.');
+          if (bal < -0.01) throw new Error('El saldo cambió. Vuelve a abrir la lista.');
           tx.set(pRef, { receivableId: r._id, saleId: cur.saleId, saleNumber: cur.saleNumber, clientName: cur.clientName,
             dateKey: AKS.dateKey(), method: c.mt.k, currency: c.mt.cur, amount: c.v, amountUsd: c.usd, creditUsd: c.cov,
             ref: ref, rate: rate, usdtRate: c.mt.cur === 'USDT' ? usdtRate : 0, user: AKS.userLabel(), createdAt: now });
@@ -146,9 +173,9 @@
 
   AKS.init(function () {
     if (!AKS.addSection('cxc', html())) return;
-    $('aksC-f').addEventListener('change', render);
-    $('aksC-q').addEventListener('input', render);
-    $('aksC-body').addEventListener('click', function (ev) {
+    $('aksCx-f').addEventListener('change', render);
+    $('aksCx-q').addEventListener('input', render);
+    $('aksCx-body').addEventListener('click', function (ev) {
       var b = ev.target.closest('[data-act]'); if (!b) return;
       var r = rows.filter(function (x) { return x._id === b.getAttribute('data-id'); })[0]; if (!r) return;
       var a = b.getAttribute('data-act');

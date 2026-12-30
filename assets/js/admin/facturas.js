@@ -130,6 +130,9 @@
     var db = AKS.db(), res = null;
     btn.disabled = true;
     try {
+      // Cuenta por cobrar de esta factura (si la venta fue a crédito)
+      var debts = await db.collection('receivables').where('saleId', '==', id).limit(1).get();
+      var debtRef = debts.empty ? null : debts.docs[0].ref;
       await db.runTransaction(async function (tx) {
         var ref = db.collection('sales').doc(id), cur = await tx.get(ref);
         if (!cur.exists || cur.data().status !== 'completed') throw new Error('La venta ya no está activa.');
@@ -142,6 +145,7 @@
         }
         var cRef = s.clientId ? db.collection('clients').doc(s.clientId) : null;
         var cSnap = cRef ? await tx.get(cRef) : null;
+        var debt = debtRef ? await tx.get(debtRef) : null;
         var costBack = 0, now = new Date().toISOString(), added = {};
         for (k = 0; k < keys.length; k++) {
           it = items[keys[k]]; var q = qtys[keys[k]];
@@ -160,19 +164,30 @@
         var sub = AKS.r2(items.reduce(function (a, x) { return a + x.qty * x.unitPrice; }, 0));
         var ratio = s.subtotal > 0 ? (s.discount || 0) / s.subtotal : 0;
         var disc = AKS.r2(sub * ratio), total = AKS.r2(sub - disc), refund = AKS.r2(s.totalUsd - total);
+        // En ventas a crédito solo se entrega dinero si lo ya pagado supera el nuevo total
+        var back = refund, due = 0;
+        if (debt && debt.exists) {
+          var paid = Number(debt.data().paidUsd) || 0;
+          back = AKS.r2(Math.min(refund, Math.max(0, paid - total)));
+          due = AKS.r2(Math.max(0, total - paid));
+          if (debt.data().status === 'open' && due <= Number(debt.data().balanceUsd)) {
+            tx.update(debtRef, { balanceUsd: due < 0.005 ? 0 : due, status: due < 0.005 ? 'paid' : 'open' });
+          }
+        }
         var cur2 = METHOD[method] && /_bs$|movil|punto|transferencia/.test(method) ? 'VES' : 'USD';
-        var amount = cur2 === 'USD' ? refund : AKS.r2(refund * s.rate);
+        var amount = cur2 === 'USD' ? back : AKS.r2(back * s.rate);
         var refunds = (s.refunds || []).concat([{ at: now, by: AKS.userLabel(), reason: reason, method: method,
-          currency: cur2, amount: amount, amountUsd: refund }]);
+          currency: cur2, amount: amount, amountUsd: back, creditUsd: AKS.r2(refund - back) }]);
         tx.update(ref, { items: items, subtotal: sub, discount: disc, totalUsd: total, totalBs: AKS.r2(total * s.rate),
           costUsd: AKS.r2((s.costUsd || 0) - costBack), profitUsd: AKS.r2(total - ((s.costUsd || 0) - costBack)), refunds: refunds });
         if (cSnap && cSnap.exists) {
           tx.update(cRef, { totalSpentUsd: Math.max(0, AKS.r2((Number(cSnap.data().totalSpentUsd) || 0) - refund)) });
         }
-        res = { refund: refund, amount: amount, cur: cur2 };
+        res = { refund: refund, back: back, due: due, amount: amount, cur: cur2, saleNumber: s.saleNumber || '' };
       });
-      AKS.log('devolucion', (s.saleNumber || '') + ' devolución $' + res.refund + '. ' + reason, { saleNumber: s.saleNumber, refund: res.refund });
-      alert('Devolución registrada. Devuelve al cliente ' + (res.cur === 'USD' ? AKS.usd(res.amount) : AKS.bs(res.amount)) + '.');
+      AKS.log('devolucion', res.saleNumber + ' devolución $' + res.refund + '. ' + reason, { saleNumber: res.saleNumber, refund: res.refund });
+      alert('Devolución registrada. ' + (res.back > 0 ? 'Devuelve al cliente ' + (res.cur === 'USD' ? AKS.usd(res.amount) : AKS.bs(res.amount)) + '.'
+        : 'No entregues dinero: se descontó de la deuda. Saldo pendiente ' + AKS.usd(res.due) + '.'));
       AKS.refreshAdminProducts();
       if (AKS.clientes) AKS.clientes.load(true).catch(function () {});
       await search();
