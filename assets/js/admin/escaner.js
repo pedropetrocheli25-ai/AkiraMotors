@@ -10,7 +10,7 @@
   window.__aksScanner = true;
 
   var FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'code_93', 'itf', 'codabar', 'qr_code', 'data_matrix'];
-  var st = { ov: null, stream: null, detector: null, timer: 0, onCode: null, continuous: false, last: '', lastAt: 0, torch: false, ac: null };
+  var st = { ov: null, stream: null, detector: null, timer: 0, onCode: null, continuous: false, last: '', lastAt: 0, torch: false, ac: null, gen: 0 };
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -75,6 +75,7 @@
     ov.innerHTML =
       '<div style="display:flex;align-items:center;gap:.6rem;padding:.7rem .9rem;background:#111">' +
       '<strong id="aksScanTitle" style="flex:1">Escanear código de barras</strong>' +
+      '<button type="button" id="aksScanMode" style="padding:.5rem .8rem;border-radius:8px;border:1px solid #666;background:#222;color:#fff"></button>' +
       '<button type="button" id="aksScanTorch" style="display:none;padding:.5rem .8rem;border-radius:8px;border:1px solid #666;background:#222;color:#fff">Linterna</button>' +
       '<button type="button" id="aksScanClose" style="padding:.5rem .9rem;border-radius:8px;border:0;background:#dc3545;color:#fff;font-weight:700">Cerrar</button></div>' +
       '<div style="position:relative;flex:1;min-height:0;background:#000">' +
@@ -89,6 +90,7 @@
     ov.querySelector('#aksScanClose').onclick = close;
     ov.querySelector('#aksScanOk').onclick = manual;
     ov.querySelector('#aksScanTorch').onclick = toggleTorch;
+    ov.querySelector('#aksScanMode').onclick = function () { st.continuous = !st.continuous; modeLabel(); };
     ov.querySelector('#aksScanManual').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); manual(); }
     });
@@ -100,6 +102,7 @@
   }
 
   function setMsg(m) { var e = $('aksScanMsg'); if (e) e.textContent = m; }
+  function modeLabel() { var b = $('aksScanMode'); if (b) b.textContent = st.continuous ? 'Continuo' : '1 lectura'; }
 
   function manual() {
     var inp = $('aksScanManual'), v = inp ? inp.value.trim() : '';
@@ -118,25 +121,28 @@
     if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) { /* ignorar */ } }
     var res = '';
     try { res = st.onCode ? (st.onCode(code) || '') : ''; } catch (e) { console.error('Escáner:', e); }
-    if (st.continuous && st.stream) setMsg('✔ ' + code + (res ? ' — ' + res : ''));
+    // en modo continuo sigue abierto aunque la cámara no esté disponible (código escrito a mano)
+    if (st.continuous) setMsg('✔ ' + code + (res ? ' — ' + res : ''));
     else {
       close();
       if (res) say(res.charAt(0).toUpperCase() + res.slice(1), /no existe|no encontr/i.test(res) ? 'error' : 'ok');
     }
   }
 
-  function loop() {
-    if (!st.stream) return;
+  // gen identifica la apertura actual: cerrar o reabrir invalida todo lo pendiente
+  function loop(my) {
+    if (my !== st.gen || !st.stream) return;
     st.timer = setTimeout(async function () {
-      if (!st.stream) return;
+      if (my !== st.gen || !st.stream) return;
       try {
         var v = $('aksScanVideo');
         if (st.detector && v && v.readyState >= 2) {
           var codes = await st.detector.detect(v);
+          if (my !== st.gen) return;
           if (codes && codes.length) handle(String(codes[0].rawValue || '').trim());
         }
       } catch (e) { /* fotograma sin código */ }
-      loop();
+      loop(my);
     }, 160);
   }
 
@@ -149,7 +155,13 @@
     } catch (e) { st.torch = false; }
   }
 
+  function killTracks(stream) {
+    if (stream) stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) { /* ignorar */ } });
+  }
+
   async function start() {
+    stopStream();
+    var my = st.gen;
     var video = $('aksScanVideo');
     if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
       setMsg('Este navegador no permite usar la cámara aquí. Escribe el código abajo.');
@@ -163,38 +175,46 @@
       var formats = FORMATS;
       if (window.BarcodeDetector.getSupportedFormats) {
         var sup = await window.BarcodeDetector.getSupportedFormats();
+        if (my !== st.gen) return;
         var f = FORMATS.filter(function (x) { return sup.indexOf(x) !== -1; });
         formats = f.length ? f : sup;
       }
       st.detector = new window.BarcodeDetector({ formats: formats });
     } catch (e) { st.detector = null; }
+    if (my !== st.gen) return;
     if (!st.detector) { setMsg('No se pudo iniciar el lector de códigos. Escribe el código abajo.'); return; }
+    var stream;
     try {
-      st.stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
       });
     } catch (e) {
+      if (my !== st.gen) return;
       setMsg(e && e.name === 'NotAllowedError'
         ? 'Permiso de cámara denegado. Actívalo en el candado junto a la dirección de la página y vuelve a intentar.'
         : 'No se pudo abrir la cámara: ' + (e && e.message ? e.message : e));
       return;
     }
-    if (st.ov.style.display === 'none') { stopStream(); return; } // se cerró mientras pedía permiso
-    video.srcObject = st.stream;
+    if (my !== st.gen) { killTracks(stream); return; } // se cerró o reabrió mientras pedía permiso
+    st.stream = stream;
+    video.srcObject = stream;
     try { await video.play(); } catch (e) { /* ignorar */ }
+    if (my !== st.gen) return;
     try {
-      var tr = st.stream.getVideoTracks()[0], caps = tr && tr.getCapabilities ? tr.getCapabilities() : {};
+      var tr = stream.getVideoTracks()[0], caps = tr && tr.getCapabilities ? tr.getCapabilities() : {};
       $('aksScanTorch').style.display = caps && caps.torch ? '' : 'none';
     } catch (e) { /* sin linterna */ }
     setMsg(st.continuous ? 'Escanea uno tras otro. Pulsa Cerrar al terminar.' : 'Apunta la cámara al código de barras.');
-    loop();
+    loop(my);
   }
 
   function stopStream() {
+    st.gen++;
     clearTimeout(st.timer);
-    if (st.stream) { st.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) { /* ignorar */ } }); }
+    killTracks(st.stream);
     st.stream = null; st.torch = false;
-    var v = $('aksScanVideo'); if (v) v.srcObject = null;
+    var v = $('aksScanVideo');
+    if (v) { try { v.pause(); } catch (e) { /* ignorar */ } v.srcObject = null; }
   }
 
   function close() {
@@ -211,6 +231,7 @@
     st.continuous = !!opts.continuous;
     st.last = ''; st.lastAt = 0;
     $('aksScanTitle').textContent = opts.title || 'Escanear código de barras';
+    modeLabel();
     setMsg('Abriendo la cámara...');
     $('aksScanTorch').style.display = 'none';
     ov.style.display = 'flex';
@@ -224,7 +245,7 @@
     'aksC-search': { modo: 'lista' },
     'aksC-hsearch': { modo: 'lista' },
     'aksE-q': { modo: 'lista' },
-    'aksK-q': { modo: 'lista' },
+    'aksCot-q': { modo: 'lista' },
     'aksN-q': { modo: 'filtro' },
     'adminProductSearch': { modo: 'filtro' },
     'productCode': { modo: 'campo' },
@@ -248,25 +269,25 @@
     }
     open({
       title: title,
-      continuous: !!t.continuo,
+      continuous: false,
       onCode: function (code) {
         var p = findByCode(code);
         if (t.modo === 'caja') {
-          inp.value = code;
+          inp.value = p ? p.code : code; // la Caja compara el código tal como está guardado
           inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-          return p ? 'agregado: ' + p.name : 'no existe en el inventario';
+          return p ? (p.stock > 0 ? 'agregado: ' + p.name : 'sin existencia: ' + p.name) : 'no existe en el inventario';
         }
         if (t.modo === 'lista') {
-          inp.value = code; fire(inp, 'input');
+          inp.value = p ? p.code : code; fire(inp, 'input');
           var box = resultsBox(inp), el = null;
           if (box) {
             if (p) el = box.querySelector('.aks-result[data-id="' + p.id + '"]');
             if (!el) { var all = box.querySelectorAll('.aks-result'); if (all.length === 1) el = all[0]; }
           }
-          if (el) { el.click(); if (t.continuo) { inp.value = ''; fire(inp, 'input'); } return p ? 'agregado: ' + p.name : 'listo'; }
+          if (el) { el.click(); if (st.continuous) { inp.value = ''; fire(inp, 'input'); } return p ? 'agregado: ' + p.name : 'listo'; }
           return p ? p.name : 'no encontré ese código';
         }
-        if (t.modo === 'filtro') { inp.value = code; fire(inp, 'input'); return ''; }
+        if (t.modo === 'filtro') { inp.value = p ? p.code : code; fire(inp, 'input'); return ''; }
         // campo del formulario de producto
         if (t.agregar && inp.value.trim()) {
           var have = inp.value.split(/[,;\n]+/).map(norm);
@@ -375,10 +396,25 @@
     document.body.appendChild(b);
   }
 
+  // Módulos que dependen del panel ya cargado
+  function extras() {
+    ['correcciones', 'puente-telefono'].forEach(function (n) {
+      var s = document.createElement('script');
+      s.src = 'assets/js/admin/' + n + '.js?v=1';
+      s.async = false;
+      document.body.appendChild(s);
+    });
+  }
+
   function init() {
     css();
     attach();
     fab();
+    extras();
+    // La cámara se apaga al ocultar la página o cerrar la sesión
+    document.addEventListener('visibilitychange', function () { if (document.hidden) close(); });
+    window.addEventListener('pagehide', close);
+    if (window.firebase && firebase.auth) firebase.auth().onAuthStateChanged(function (u) { if (!u) close(); });
     var pend = false;
     new MutationObserver(function () {
       if (pend) return;
